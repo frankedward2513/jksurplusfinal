@@ -97,10 +97,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
-  const allInflowTransactions = useMemo(
-    () => addMissingPosInflows(transactions, orders).filter((transaction) => transaction.flowType === 'inflow'),
-    [transactions, orders],
-  );
+  const allInflowTransactions = useMemo(() => {
+    const ordersById = new Map(orders.map((order) => [order.id, order]));
+
+    return addMissingPosInflows(transactions, orders)
+      .filter((transaction) => transaction.flowType === 'inflow')
+      .map((transaction) => {
+        const linkedOrder =
+          (transaction.orderId ? ordersById.get(transaction.orderId) : undefined) ||
+          orders.find((order) => transaction.description?.includes(order.orderNumber));
+        const discount = Math.max(0, Number(linkedOrder?.discount) || 0);
+
+        if (!linkedOrder || discount === 0) return transaction;
+
+        const undiscountedTotal = linkedOrder.items.reduce((total, item) => {
+          const price = Number(item.price);
+          const quantity = Number(item.quantity);
+          return Number.isFinite(price) && price >= 0 && Number.isFinite(quantity) && quantity > 0
+            ? total + price * quantity
+            : total;
+        }, 0);
+        const inflow = Number(transaction.inflow) || 0;
+
+        // Older records may store the pre-discount subtotal; newer POS inflows are already net.
+        if (undiscountedTotal <= 0 || Math.abs(inflow - undiscountedTotal) > 0.01) return transaction;
+
+        return {
+          ...transaction,
+          inflow: Math.max(0, Number(linkedOrder.totalAmount) || 0),
+        };
+      });
+  }, [transactions, orders]);
 
   // Date filtering logic
   const filteredData = useMemo(() => {
