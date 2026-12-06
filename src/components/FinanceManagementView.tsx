@@ -23,12 +23,21 @@ import {
 } from 'lucide-react';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { PAGE_SIZE, Pagination } from './Pagination';
-import { addMissingPosInflows, isDateWithinFilter } from '../utils/financialInflow';
+import { addMissingPosInflows, getLocalDateKey, isDateWithinFilter } from '../utils/financialInflow';
 
-type FinanceTransaction = Transaction & { isOrderFallback?: boolean };
+type FinanceTransaction = Transaction & {
+  isOrderFallback?: boolean;
+  isBalePurchase?: boolean;
+};
+
+const BALE_PURCHASE_LIMIT = 15000;
+const BALE_PURCHASE_SUMMARY_KEY = 'bale-purchase-summary';
 
 export const FinanceManagementView: React.FC = () => {
   const {
+    bales,
+    isBalesLoaded,
+    hasBalesLoadError,
     expenseAccounts,
     expenses,
     transactions,
@@ -279,12 +288,29 @@ export const FinanceManagementView: React.FC = () => {
   };
 
   const financeTransactions = useMemo<FinanceTransaction[]>(() => {
-    return addMissingPosInflows(transactions, orders).map((transaction) =>
+    const regularTransactions = addMissingPosInflows(transactions, orders).map((transaction) =>
       transaction.id.startsWith('order_fallback_')
         ? { ...transaction, isOrderFallback: true }
         : transaction,
     );
-  }, [transactions, orders]);
+    if (!isBalesLoaded || hasBalesLoadError) return regularTransactions;
+
+    const balePurchaseTransactions: FinanceTransaction[] = bales.map((bale) => ({
+      id: `bale_purchase_${bale.id}`,
+      date: getLocalDateKey(bale.createdAt) || '',
+      flowType: 'outflow',
+      category: 'Bale Purchase',
+      account: 'Bale Purchase',
+      description: `New bale purchase: ${bale.baleName || bale.baleCode}`,
+      paymentMethod: 'cash',
+      inflow: 0,
+      outflow: Math.max(0, Number(bale.totalPurchasePrice) || 0),
+      createdAt: bale.createdAt,
+      isBalePurchase: true,
+    }));
+
+    return [...regularTransactions, ...balePurchaseTransactions];
+  }, [transactions, orders, bales, isBalesLoaded, hasBalesLoadError]);
 
   // Filtered transactions sorted current date to past date (newest on top)
   const filteredTransactions = useMemo(() => {
@@ -376,6 +402,28 @@ export const FinanceManagementView: React.FC = () => {
       ),
     );
   }, [expenseAccounts, expenseAccountSearch]);
+  const normalizedExpenseAccountSearch = expenseAccountSearch.trim().toLocaleLowerCase();
+  const showBalePurchaseForSearch =
+    !normalizedExpenseAccountSearch ||
+    'bale purchase'.includes(normalizedExpenseAccountSearch) ||
+    'new bale purchase:'.includes(normalizedExpenseAccountSearch);
+  const expenseAccountPageCount = Math.max(1, Math.ceil(filteredExpenseAccounts.length / PAGE_SIZE));
+  const showBalePurchaseCard =
+    showBalePurchaseForSearch && expenseAccountPage >= expenseAccountPageCount;
+  const selectedMonthBalePurchases = useMemo(() => {
+    if (!selectedExpenseMonthKey) return [];
+    return bales.filter(
+      (bale) => getLocalDateKey(bale.createdAt)?.slice(0, 7) === selectedExpenseMonthKey,
+    );
+  }, [bales, selectedExpenseMonthKey]);
+  const balePurchaseSpent = useMemo(
+    () =>
+      selectedMonthBalePurchases.reduce(
+        (total, bale) => total + Math.max(0, Number(bale.totalPurchasePrice) || 0),
+        0,
+      ),
+    [selectedMonthBalePurchases],
+  );
   const monthlyExpenseBreakdown = useMemo(() => {
     const monthTotals = new Map<string, Map<string, { name: string; amount: number; count: number }>>();
 
@@ -396,17 +444,35 @@ export const FinanceManagementView: React.FC = () => {
       monthTotals.set(monthKey, accountsForMonth);
     });
 
+    if (selectedExpenseMonthKey && selectedMonthBalePurchases.length > 0) {
+      const accountsForMonth = monthTotals.get(selectedExpenseMonthKey) || new Map();
+      accountsForMonth.set(BALE_PURCHASE_SUMMARY_KEY, {
+        name: 'Bale Purchase',
+        amount: balePurchaseSpent,
+        count: selectedMonthBalePurchases.length,
+      });
+      monthTotals.set(selectedExpenseMonthKey, accountsForMonth);
+    }
+
     return [...monthTotals.entries()]
       .sort(([monthA], [monthB]) => monthB.localeCompare(monthA))
       .map(([month, accountTotals]) => {
         const accounts = [...accountTotals.entries()].map(([accountKey, total]) => {
-          const account = expenseAccounts.find(
-            (candidate) =>
-              candidate.id === accountKey ||
-              (!expenseAccounts.some((item) => item.id === accountKey) && candidate.name === total.name),
-          );
-          const budget = account?.monthlyBudget || 0;
+          const account =
+            accountKey === BALE_PURCHASE_SUMMARY_KEY
+              ? undefined
+              : expenseAccounts.find(
+                  (candidate) =>
+                    candidate.id === accountKey ||
+                    (!expenseAccounts.some((item) => item.id === accountKey) &&
+                      candidate.name === total.name),
+                );
+          const budget =
+            accountKey === BALE_PURCHASE_SUMMARY_KEY
+              ? BALE_PURCHASE_LIMIT
+              : account?.monthlyBudget || 0;
           return {
+            key: accountKey,
             ...total,
             budget,
             saved: Math.max(0, budget - total.amount),
@@ -423,7 +489,13 @@ export const FinanceManagementView: React.FC = () => {
           totalExceeded: accounts.reduce((sum, account) => sum + account.exceeded, 0),
         };
       });
-  }, [expenses, expenseAccounts, selectedExpenseMonthKey]);
+  }, [
+    expenses,
+    expenseAccounts,
+    selectedExpenseMonthKey,
+    selectedMonthBalePurchases,
+    balePurchaseSpent,
+  ]);
   const currentMonthAccountExpenses = useMemo(() => {
     const totals = new Map<string, number>();
     expenses.forEach((expense) => {
@@ -433,6 +505,8 @@ export const FinanceManagementView: React.FC = () => {
     });
     return totals;
   }, [expenses, selectedExpenseMonthKey]);
+  const balePurchasePercent = Math.round((balePurchaseSpent / BALE_PURCHASE_LIMIT) * 100);
+  const isBalePurchaseOverLimit = balePurchaseSpent > BALE_PURCHASE_LIMIT;
   const visibleExpenseAccounts = filteredExpenseAccounts.slice(
     (expenseAccountPage - 1) * PAGE_SIZE,
     expenseAccountPage * PAGE_SIZE,
@@ -499,7 +573,7 @@ export const FinanceManagementView: React.FC = () => {
           <DollarSign className="w-4 h-4 text-orange-400" />
           <span>Expense Accounts</span>
           <span className="finance-count-badge px-1.5 py-0.5 rounded-full bg-stone-950/60 text-[10px] font-mono shrink-0">
-            {expenseAccounts.length}
+            {expenseAccounts.length + 1}
           </span>
         </button>
 
@@ -702,30 +776,29 @@ export const FinanceManagementView: React.FC = () => {
                 </div>
               </div>
             </div>
-            {expenseAccounts.length === 0 ? (
+            {filteredExpenseAccounts.length === 0 && !showBalePurchaseCard ? (
               <div className="p-8 text-center rounded-3xl glass-panel text-xs text-stone-400">
-                No expense accounts defined yet. Add accounts like "Store Rent", "Staff Wages", "Electricity" above!
-              </div>
-            ) : filteredExpenseAccounts.length === 0 ? (
-              <div className="p-8 text-center rounded-3xl glass-panel text-xs text-stone-400">
-                No expense accounts found matching "{expenseAccountSearch.trim()}".
+                {expenseAccounts.length === 0
+                  ? 'No expense accounts defined yet. Add accounts like "Store Rent", "Staff Wages", "Electricity" above!'
+                  : `No expense accounts found matching "${expenseAccountSearch.trim()}".`}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {visibleExpenseAccounts.map((acc) => {
-                  const spent =
-                    currentMonthAccountExpenses.get(acc.id) ??
-                    currentMonthAccountExpenses.get(acc.name) ??
-                    0;
-                  const limit = acc.monthlyBudget || 1;
-                  const percent = Math.round((spent / limit) * 100);
-                  const isExceeded = spent > limit;
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {visibleExpenseAccounts.map((acc) => {
+                    const spent =
+                      currentMonthAccountExpenses.get(acc.id) ??
+                      currentMonthAccountExpenses.get(acc.name) ??
+                      0;
+                    const limit = acc.monthlyBudget || 1;
+                    const percent = Math.round((spent / limit) * 100);
+                    const isExceeded = spent > limit;
 
-                  return (
-                    <div
-                      key={acc.id}
-                      className="p-5 rounded-2xl glass-panel glass-panel-hover flex flex-col justify-between border border-orange-500/20 space-y-4 group"
-                    >
+                    return (
+                      <div
+                        key={acc.id}
+                        className="p-5 rounded-2xl glass-panel glass-panel-hover flex flex-col justify-between border border-orange-500/20 space-y-4 group"
+                      >
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-3">
@@ -821,23 +894,114 @@ export const FinanceManagementView: React.FC = () => {
                           </div>
                         </div>
                       </div>
+                      </div>
+                    );
+                  })}
+                  {showBalePurchaseCard && (
+                    <div className="p-5 rounded-2xl glass-panel glass-panel-hover flex flex-col justify-between border border-orange-500/20 space-y-4 group">
+                      <div className="space-y-2">
+                        <div className="flex items-start gap-3">
+                          <span
+                            className="w-6 h-6 rounded-full shadow-md shrink-0 border border-white/20"
+                            style={{ backgroundColor: '#d97706' }}
+                          />
+                          <div>
+                            <h4 className="text-base font-bold text-white group-hover:text-orange-300 transition">
+                              Bale Purchase
+                            </h4>
+                            <p className="text-xs text-stone-400 line-clamp-2">New bale purchase:</p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 pt-2">
+                          <div className="flex justify-between gap-3 text-xs font-mono">
+                            <span className="text-stone-300">
+                              Spent:{' '}
+                              {hasBalesLoadError
+                                ? 'Unavailable'
+                                : !isBalesLoaded
+                                  ? 'Loading...'
+                                  : `₱${balePurchaseSpent.toLocaleString()}`}
+                            </span>
+                            <span className="text-stone-400">Limit: ₱{BALE_PURCHASE_LIMIT.toLocaleString()}</span>
+                          </div>
+
+                          {isBalesLoaded && !hasBalesLoadError && (
+                            <>
+                              <div className="w-full h-2.5 rounded-full bg-stone-900 overflow-hidden border border-stone-800">
+                                <div
+                                  className={`h-full transition-all duration-500 rounded-full ${
+                                    isBalePurchaseOverLimit
+                                      ? 'bg-rose-500'
+                                      : balePurchasePercent >= 80
+                                        ? 'bg-amber-500'
+                                        : 'bg-emerald-500'
+                                  }`}
+                                  style={{
+                                    width: `${Math.min(100, Math.max(3, balePurchasePercent))}%`,
+                                  }}
+                                />
+                              </div>
+
+                              <div className="flex items-center justify-between text-[11px] pt-1">
+                                <span
+                                  className={`font-bold flex items-center gap-1 ${
+                                    isBalePurchaseOverLimit
+                                      ? 'text-rose-400'
+                                      : balePurchasePercent >= 80
+                                        ? 'text-amber-400'
+                                        : 'text-emerald-400'
+                                  }`}
+                                >
+                                  {isBalePurchaseOverLimit ? (
+                                    <>
+                                      <AlertTriangle className="w-3.5 h-3.5" />
+                                      <span>
+                                        Exceeded by ₱{(balePurchaseSpent - BALE_PURCHASE_LIMIT).toLocaleString()}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle className="w-3.5 h-3.5" />
+                                      <span>{balePurchasePercent}% of monthly budget</span>
+                                    </>
+                                  )}
+                                </span>
+                                <span className="font-mono text-stone-400">
+                                  Rem: ₱{Math.max(0, BALE_PURCHASE_LIMIT - balePurchaseSpent).toLocaleString()}
+                                </span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+                {filteredExpenseAccounts.length > 0 && (
+                  <Pagination
+                    totalItems={filteredExpenseAccounts.length}
+                    currentPage={expenseAccountPage}
+                    onPageChange={setExpenseAccountPage}
+                  />
+                )}
+              </>
             )}
-            <Pagination
-              totalItems={filteredExpenseAccounts.length}
-              currentPage={expenseAccountPage}
-              onPageChange={setExpenseAccountPage}
-            />
 
             <section className="space-y-4 pt-4">
               <div>
                 <h3 className="text-base font-bold text-white">Monthly Expense Summary</h3>
               </div>
 
-              {monthlyExpenseBreakdown.length === 0 ? (
+              {hasBalesLoadError ? (
+                <div role="alert" className="p-6 text-center rounded-2xl glass-panel text-xs text-rose-300">
+                  Bale Management data could not be loaded, so the monthly expense summary is unavailable.
+                </div>
+              ) : !isBalesLoaded ? (
+                <div className="p-6 text-center rounded-2xl glass-panel text-xs text-stone-400">
+                  Loading Bale Management data for the monthly summary...
+                </div>
+              ) : monthlyExpenseBreakdown.length === 0 ? (
                 <div className="p-6 text-center rounded-2xl glass-panel text-xs text-stone-400">
                   No monthly expense records yet.
                 </div>
@@ -874,7 +1038,7 @@ export const FinanceManagementView: React.FC = () => {
                         <tbody className="divide-y divide-stone-800 font-mono">
                           {month.accounts.map((account) => (
                             <tr
-                              key={`${month.month}-${account.name}`}
+                              key={`${month.month}-${account.key}`}
                               className="hover:bg-stone-800/40 transition"
                             >
                               <td className="py-3.5 px-3 font-sans font-medium text-white">
@@ -1397,9 +1561,19 @@ export const FinanceManagementView: React.FC = () => {
               </div>
             </div>
 
+            {hasBalesLoadError ? (
+              <p role="alert" className="text-center text-xs text-rose-300">
+                Bale Management purchases could not be loaded, so Bale Purchase transactions are unavailable.
+              </p>
+            ) : !isBalesLoaded ? (
+              <p className="text-center text-xs text-stone-400">
+                Loading Bale Management purchases...
+              </p>
+            ) : null}
+
             {filteredTransactions.length === 0 ? (
               <p className="text-center py-10 text-xs text-stone-400">
-                No financial transactions recorded for this filter. POS sales and expense disbursements will appear here.
+                No financial transactions recorded for this filter. POS sales, expense disbursements, and bale purchases will appear here.
               </p>
             ) : (
               <>
@@ -1444,7 +1618,7 @@ export const FinanceManagementView: React.FC = () => {
                               ? `+₱${(tx.inflow || 0).toLocaleString()}`
                               : `-₱${(tx.outflow || 0).toLocaleString()}`}
                           </span>
-                          {!tx.isOrderFallback && (
+                          {!tx.isOrderFallback && !tx.isBalePurchase && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1522,7 +1696,7 @@ export const FinanceManagementView: React.FC = () => {
                             {tx.outflow ? `₱${tx.outflow.toLocaleString()}` : '—'}
                           </td>
                           <td className="py-3.5 px-3 text-center">
-                            {!tx.isOrderFallback && (
+                            {!tx.isOrderFallback && !tx.isBalePurchase && (
                               <button
                                 type="button"
                                 onClick={() => {

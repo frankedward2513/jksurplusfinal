@@ -121,15 +121,19 @@ export function onSnapshot<T>(
   }) => void,
   onError: (error: unknown) => void
 ) {
+  let isActive = true;
+  let latestRequest = 0;
   const load = async () => {
+    const requestId = ++latestRequest;
     try {
       const rows = await readTable<T & { id: string }>(ref.tableName);
+      if (!isActive || requestId !== latestRequest) return;
       callback({
         empty: rows.length === 0,
         forEach: (visit) => rows.forEach((row) => visit({ ...row, data: () => row })),
       });
     } catch (error) {
-      onError(error);
+      if (isActive && requestId === latestRequest) onError(error);
     }
   };
 
@@ -144,6 +148,7 @@ export function onSnapshot<T>(
     .subscribe();
 
   return () => {
+    isActive = false;
     void supabase.removeChannel(channel);
   };
 }

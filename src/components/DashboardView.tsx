@@ -57,6 +57,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     transactions,
     products,
     categories,
+    isCategoriesLoaded,
+    isProductsLoaded,
+    isOrdersLoaded,
+    hasSalesDataLoadError,
   } = useStore();
 
   const [dateFilter, setDateFilter] = useState<DateFilterPreset>('all');
@@ -65,8 +69,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const [customEnd, setCustomEnd] = useState<string>('');
   const [monthlyBreakdownMonth, setMonthlyBreakdownMonth] = useState('');
   const [monthlyBreakdownYear, setMonthlyBreakdownYear] = useState('');
-  const [categoryPerformanceMonth, setCategoryPerformanceMonth] = useState('');
-  const [categoryPerformanceYear, setCategoryPerformanceYear] = useState('');
   const [topCustomersMonth, setTopCustomersMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -120,6 +122,89 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       inflows: matchedInflows,
     };
   }, [orders, expenses, transactions, allInflowTransactions, dateFilter, customStart, customEnd]);
+
+  const bestSellingCategories = useMemo(() => {
+    const categoryNames = new Map<string, string>();
+    categories.forEach((category) => {
+      const name = category.name.trim();
+      if (!name) return;
+      categoryNames.set(name.toLowerCase(), name);
+      categoryNames.set(category.id.trim().toLowerCase(), name);
+    });
+
+    const productsById = new Map(products.map((product) => [product.id, product]));
+    const productsByBaleCode = new Map(
+      products
+        .filter((product) => product.baleCode.trim())
+        .map((product) => [product.baleCode.trim().toLowerCase(), product]),
+    );
+    const productsByName = new Map<string, (typeof products)[number] | null>();
+    products.forEach((product) => {
+      const name = product.name.trim().toLowerCase();
+      if (name) productsByName.set(name, productsByName.has(name) ? null : product);
+    });
+    const totals = new Map<string, { unitsSold: number; salesAmount: number }>();
+
+    filteredData.orders
+      .filter((order) => order.status !== 'cancelled')
+      .forEach((order) => {
+        const lines = order.items.map((item) => {
+          const itemName = item.name.trim().toLowerCase();
+          const baleCode = item.baleCode?.trim().toLowerCase();
+          const product =
+            productsById.get(item.productId) ||
+            (baleCode ? productsByBaleCode.get(baleCode) : undefined) ||
+            (itemName ? productsByName.get(itemName) || undefined : undefined);
+          const quantity = Number(item.quantity);
+          const itemPrice = Number(item.price);
+          const productPrice = Number(product?.sellingPrice);
+          const unitPrice =
+            Number.isFinite(itemPrice) && itemPrice >= 0
+              ? itemPrice
+              : Number.isFinite(productPrice) && productPrice >= 0
+                ? productPrice
+                : 0;
+          const categoryValues = [product?.category, item.category]
+            .map((value) => value?.trim())
+            .filter((value): value is string => Boolean(value));
+          const knownCategory = categoryValues
+            .map((value) => categoryNames.get(value.toLowerCase()))
+            .find((value): value is string => Boolean(value));
+          const category =
+            (knownCategory?.toLowerCase() !== 'uncategorized' ? knownCategory : null) ||
+            categoryValues.find((value) => value.toLowerCase() !== 'uncategorized') ||
+            null;
+
+          return {
+            category,
+            quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 0,
+            lineAmount: unitPrice * (Number.isFinite(quantity) && quantity > 0 ? quantity : 0),
+          };
+        });
+        const subtotal = lines.reduce((sum, line) => sum + line.lineAmount, 0);
+        const discount = Math.min(Math.max(0, Number(order.discount) || 0), subtotal);
+
+        lines.forEach(({ category, quantity, lineAmount }) => {
+          if (!category || !quantity) return;
+          const discountShare = subtotal > 0 ? discount * (lineAmount / subtotal) : 0;
+          const categoryTotal = totals.get(category) || { unitsSold: 0, salesAmount: 0 };
+          categoryTotal.unitsSold += quantity;
+          categoryTotal.salesAmount += Math.max(0, lineAmount - discountShare);
+          totals.set(category, categoryTotal);
+        });
+      });
+
+    return [...totals.entries()]
+      .map(([name, total]) => ({
+        name,
+        unitsSold: total.unitsSold,
+        salesAmount: Math.round(total.salesAmount * 100) / 100,
+      }))
+      .sort((a, b) => b.unitsSold - a.unitsSold || b.salesAmount - a.salesAmount || a.name.localeCompare(b.name));
+  }, [filteredData.orders, categories, products]);
+  const isBestSellingCategoriesLoaded = isCategoriesLoaded && isProductsLoaded && isOrdersLoaded;
+  const totalCategoryUnitsSold = bestSellingCategories.reduce((sum, category) => sum + category.unitsSold, 0);
+  const totalCategorySalesAmount = bestSellingCategories.reduce((sum, category) => sum + category.salesAmount, 0);
 
   const salesInflows = useMemo(() => {
     return allInflowTransactions.map((transaction) => ({
@@ -267,28 +352,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     });
     return [...years].sort((a, b) => b - a);
   }, [orders, topCustomersMonth]);
-
-  const categoryPerformance = useMemo(() => {
-    const quantityByCategory = new Map<string, number>();
-    const productCategories = new Map(products.map((product) => [product.id, product.category || 'Uncategorized']));
-
-    orders
-      .filter((order) => order.status !== 'cancelled')
-      .filter((order) => {
-        const dateKey = getLocalDateKey(order.createdAt);
-        return dateKey && matchesMonthYearFilter(dateKey, categoryPerformanceMonth, categoryPerformanceYear);
-      })
-      .forEach((order) => {
-        order.items.forEach((item) => {
-          const category = productCategories.get(item.productId) || 'Uncategorized';
-          quantityByCategory.set(category, (quantityByCategory.get(category) || 0) + item.quantity);
-        });
-      });
-
-    return [...quantityByCategory.entries()]
-      .map(([name, unitsSold]) => ({ name, unitsSold }))
-      .sort((a, b) => b.unitsSold - a.unitsSold || a.name.localeCompare(b.name));
-  }, [orders, products, categoryPerformanceMonth, categoryPerformanceYear]);
 
   const lowStockCategories = useMemo(() => {
     const categoryTotals = new Map<string, { name: string; availableUnits: number; productCount: number }>();
@@ -937,68 +1000,67 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-orange-500/20 pb-3">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <TrendingUp className="w-5 h-5 text-emerald-400" />
+                  <Trophy className="h-5 w-5 text-emerald-400" />
                   Best-selling categories
                 </h2>
+                <p className="mt-1 text-xs text-stone-400">Sales totals follow the dashboard date filter.</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-stone-300">
-                <Calendar className="h-4 w-4 text-emerald-400" />
-                <label htmlFor="dashboard-category-performance-month">Month</label>
-                <select
-                  id="dashboard-category-performance-month"
-                  value={categoryPerformanceMonth}
-                  onChange={(event) => setCategoryPerformanceMonth(event.target.value)}
-                  className="cursor-pointer rounded-xl border border-emerald-500/30 bg-stone-900 px-3 py-2 text-white"
-                >
-                  <option value="">All months</option>
-                  {MONTH_OPTIONS.map((month, index) => (
-                    <option key={month} value={String(index + 1).padStart(2, '0')}>
-                      {month}
-                    </option>
-                  ))}
-                </select>
-                <label htmlFor="dashboard-category-performance-year">Year</label>
-                <input
-                  id="dashboard-category-performance-year"
-                  type="number"
-                  min="1000"
-                  max="9999"
-                  step="1"
-                  placeholder="Any"
-                  value={categoryPerformanceYear}
-                  onChange={(event) => setCategoryPerformanceYear(event.target.value)}
-                  className="w-24 rounded-xl border border-emerald-500/30 bg-stone-900 px-3 py-2 text-white"
-                />
-              </div>
+              {isBestSellingCategoriesLoaded && !hasSalesDataLoadError && (
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 font-semibold text-emerald-300">
+                    {totalCategoryUnitsSold.toLocaleString()} units
+                  </span>
+                  <span className="rounded-lg border border-orange-500/20 bg-orange-500/10 px-2.5 py-1.5 font-semibold text-orange-300">
+                    ₱{totalCategorySalesAmount.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </span>
+                </div>
+              )}
             </div>
-            {categoryPerformance.length === 0 ? (
+            {hasSalesDataLoadError ? (
+              <p className="py-8 text-center text-sm text-red-300" role="alert">
+                Could not load category sales. Check your connection and reload the dashboard.
+              </p>
+            ) : !isBestSellingCategoriesLoaded ? (
+              <p className="py-8 text-center text-sm text-stone-400">Loading category sales...</p>
+            ) : bestSellingCategories.length === 0 ? (
               <p className="py-8 text-center text-sm text-stone-400">
-                {categoryPerformanceMonth || categoryPerformanceYear
-                  ? 'No category sales found for this month and year.'
-                  : 'Sales by category will appear here once products are sold.'}
+                No category sales in the selected date range.
               </p>
             ) : (
-              <div className="max-h-[17rem] space-y-4 overflow-y-auto pr-2">
-                {categoryPerformance.map((category, index) => {
-                  const leadingUnits = categoryPerformance[0].unitsSold || 1;
-                  return (
-                    <div key={category.name}>
-                      <div className="flex items-center justify-between gap-3 text-sm mb-1.5">
-                        <span className="min-w-0 truncate text-stone-200">
-                          <span className="inline-flex w-6 text-xs font-bold text-stone-500">{String(index + 1).padStart(2, '0')}</span>
+              <div className="max-h-72 overflow-y-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="sticky top-0 border-b border-stone-800 bg-stone-950 text-[10px] uppercase tracking-wider text-stone-500">
+                    <tr>
+                      <th className="py-2.5 pr-3">Category</th>
+                      <th className="px-3 py-2.5 text-right">Units sold</th>
+                      <th className="py-2.5 pl-3 text-right">Total amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-800/70">
+                    {bestSellingCategories.map((category, index) => (
+                      <tr key={category.name} className="text-stone-300">
+                        <td className="py-3 pr-3">
+                          <span className="mr-2 font-mono text-stone-500">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
                           {category.name}
-                        </span>
-                        <span className="shrink-0 font-semibold text-emerald-300">{category.unitsSold} units</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-stone-900/70 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-400"
-                          style={{ width: `${(category.unitsSold / leadingUnits) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono font-semibold text-emerald-300">
+                          {category.unitsSold.toLocaleString()}
+                        </td>
+                        <td className="py-3 pl-3 text-right font-mono font-semibold text-orange-300">
+                          ₱{category.salesAmount.toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

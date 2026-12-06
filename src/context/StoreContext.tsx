@@ -82,12 +82,18 @@ interface StoreContextType {
   
   // Data
   bales: Bale[];
+  isBalesLoaded: boolean;
+  hasBalesLoadError: boolean;
   categories: Category[];
   products: Product[];
   suppliers: Supplier[];
   expenseAccounts: ExpenseAccount[];
   expenses: Expense[];
   orders: Order[];
+  isCategoriesLoaded: boolean;
+  isProductsLoaded: boolean;
+  isOrdersLoaded: boolean;
+  hasSalesDataLoadError: boolean;
   transactions: Transaction[];
   itemStatusLogs: ItemStatusLog[];
 
@@ -128,6 +134,7 @@ interface StoreContextType {
   // Transactions
   addTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
+  deleteReceipt: (orderId: string) => Promise<boolean>;
 
   // POS
   completePosSale: (params: {
@@ -460,16 +467,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const saved = localStorage.getItem(localCacheKey('bales'));
     return saved ? JSON.parse(saved) : [];
   });
+  const [isBalesLoaded, setIsBalesLoaded] = useState(false);
+  const [hasBalesLoadError, setHasBalesLoadError] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>(() => {
     const saved = localStorage.getItem(localCacheKey('categories'));
     return saved ? JSON.parse(saved) : [];
   });
+  const [isCategoriesLoaded, setIsCategoriesLoaded] = useState(false);
 
   const [products, setProducts] = useState<Product[]>(() => {
     const saved = localStorage.getItem(localCacheKey('products'));
     return saved ? JSON.parse(saved) : [];
   });
+  const [isProductsLoaded, setIsProductsLoaded] = useState(false);
 
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
     const saved = localStorage.getItem(localCacheKey('suppliers'));
@@ -490,6 +501,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const saved = localStorage.getItem(localCacheKey('orders'));
     return saved ? (JSON.parse(saved) as Order[]).map(normalizeOrder) : [];
   });
+  const [isOrdersLoaded, setIsOrdersLoaded] = useState(false);
+  const [salesDataLoadErrors, setSalesDataLoadErrors] = useState({
+    categories: false,
+    products: false,
+    orders: false,
+  });
+  const hasSalesDataLoadError = Object.values(salesDataLoadErrors).some(Boolean);
 
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
     const saved = localStorage.getItem(localCacheKey('transactions'));
@@ -605,6 +623,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [itemStatusLogs]);
   // Firestore real-time listeners on startup
   useEffect(() => {
+    setIsBalesLoaded(false);
+    setHasBalesLoadError(false);
+    setIsCategoriesLoaded(false);
+    setIsProductsLoaded(false);
+    setIsOrdersLoaded(false);
+    setSalesDataLoadErrors({ categories: false, products: false, orders: false });
 
     // Listeners with graceful fallback
     const unsubBales = onSnapshot(
@@ -613,8 +637,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const loaded: Bale[] = [];
         snapshot.forEach((d) => loaded.push({ ...(d.data() as Bale), id: d.id }));
         setBales(loaded);
+        setIsBalesLoaded(true);
+        setHasBalesLoadError(false);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'bales')
+      (error) => {
+        setHasBalesLoadError(true);
+        handleFirestoreError(error, OperationType.LIST, 'bales');
+      }
     );
 
     const unsubCategories = onSnapshot(
@@ -622,6 +651,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (snapshot) => {
         const loaded: Category[] = [];
         snapshot.forEach((d) => loaded.push({ ...(d.data() as Category), id: d.id }));
+        setIsCategoriesLoaded(true);
+        setSalesDataLoadErrors((previous) => ({ ...previous, categories: false }));
         if (loaded.length > 0) {
           setCategories(loaded);
         } else {
@@ -646,7 +677,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setCategories([]);
         }
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'categories')
+      (error) => {
+        setSalesDataLoadErrors((previous) => ({ ...previous, categories: true }));
+        handleFirestoreError(error, OperationType.LIST, 'categories');
+      }
     );
 
     const unsubProducts = onSnapshot(
@@ -654,6 +688,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (snapshot) => {
         const loaded: Product[] = [];
         snapshot.forEach((d) => loaded.push({ ...(d.data() as Product), id: d.id }));
+        setIsProductsLoaded(true);
+        setSalesDataLoadErrors((previous) => ({ ...previous, products: false }));
         if (loaded.length > 0) {
           setProducts(loaded);
         } else {
@@ -678,7 +714,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setProducts([]);
         }
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'products')
+      (error) => {
+        setSalesDataLoadErrors((previous) => ({ ...previous, products: true }));
+        handleFirestoreError(error, OperationType.LIST, 'products');
+      }
     );
 
     const unsubSuppliers = onSnapshot(
@@ -720,6 +759,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (currentUser.role !== 'owner') {
           setOrders(loaded);
+          setIsOrdersLoaded(true);
+          setSalesDataLoadErrors((previous) => ({ ...previous, orders: false }));
           return;
         }
 
@@ -757,8 +798,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
           return merged;
         });
+        setIsOrdersLoaded(true);
+        setSalesDataLoadErrors((previous) => ({ ...previous, orders: false }));
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'orders')
+      (error) => {
+        setSalesDataLoadErrors((previous) => ({ ...previous, orders: true }));
+        handleFirestoreError(error, OperationType.LIST, 'orders');
+      }
     );
 
     const unsubTransactions = onSnapshot(
@@ -1197,6 +1243,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showFormAlert('Transaction added successfully.', 'success');
   };
 
+  const deleteReceipt = async (orderId: string): Promise<boolean> => {
+    const receipt = orders.find((order) => order.id === orderId);
+    if (!receipt) {
+      showFormAlert('Could not delete this receipt because it could not be found.', 'error');
+      return false;
+    }
+
+    const linkedTransactions = transactions.filter(
+      (transaction) =>
+        transaction.orderId === receipt.id ||
+        (transaction.flowType === 'inflow' &&
+          (transaction.description?.includes(receipt.orderNumber) ||
+            transaction.description?.includes(receipt.id))),
+    );
+    const records = [
+      { table_name: 'orders', record_id: receipt.id },
+      ...linkedTransactions.map((transaction) => ({
+        table_name: 'transactions',
+        record_id: transaction.id,
+      })),
+    ];
+    if (!(await moveRecordsToTrash(records))) return false;
+
+    setOrders((previous) => previous.filter((order) => order.id !== receipt.id));
+    if (linkedTransactions.length > 0) {
+      const deletedTransactionIds = new Set(linkedTransactions.map((transaction) => transaction.id));
+      setTransactions((previous) => previous.filter((transaction) => !deletedTransactionIds.has(transaction.id)));
+    }
+    showFormAlert('Receipt and its linked sales transactions were moved to exBIN.', 'success');
+    return true;
+  };
+
   const deleteTransaction = async (id: string) => {
     const targetTx = transactions.find((t) => t.id === id);
     const linkedOrder = targetTx?.orderId
@@ -1499,12 +1577,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         completeGoogleSignUp,
         logout,
         bales,
+        isBalesLoaded,
+        hasBalesLoadError,
         categories,
         products,
         suppliers,
         expenseAccounts,
         expenses,
         orders,
+        isCategoriesLoaded,
+        isProductsLoaded,
+        isOrdersLoaded,
+        hasSalesDataLoadError,
         transactions,
         itemStatusLogs,
         formAlert,
@@ -1530,6 +1614,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteExpense,
         addTransaction,
         deleteTransaction,
+        deleteReceipt,
         completePosSale,
         logItemStatus,
         updateItemStatusLog,
