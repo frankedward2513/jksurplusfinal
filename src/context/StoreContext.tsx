@@ -513,11 +513,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const saved = localStorage.getItem(localCacheKey('transactions'));
     return saved ? JSON.parse(saved) : [];
   });
+  const [isTransactionsLoaded, setIsTransactionsLoaded] = useState(false);
 
   const [itemStatusLogs, setItemStatusLogs] = useState<ItemStatusLog[]>(() => {
     const saved = localStorage.getItem(localCacheKey('item_logs'));
     return saved ? JSON.parse(saved) : [];
   });
+  const [isItemStatusLogsLoaded, setIsItemStatusLogsLoaded] = useState(false);
 
   const [formAlert, setFormAlert] = useState<string | null>(null);
   const [formAlertType, setFormAlertType] = useState<'success' | 'error' | 'info'>('info');
@@ -628,6 +630,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsCategoriesLoaded(false);
     setIsProductsLoaded(false);
     setIsOrdersLoaded(false);
+    setIsTransactionsLoaded(false);
+    setIsItemStatusLogsLoaded(false);
     setSalesDataLoadErrors({ categories: false, products: false, orders: false });
 
     // Listeners with graceful fallback
@@ -814,6 +818,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         snapshot.forEach((d) => loaded.push({ ...(d.data() as Transaction), id: d.id }));
         setTransactions(loaded);
         localStorage.setItem(localCacheKey('transactions'), JSON.stringify(loaded));
+        setIsTransactionsLoaded(true);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'transactions')
     );
@@ -837,6 +842,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const loaded: ItemStatusLog[] = [];
         snapshot.forEach((d) => loaded.push({ ...(d.data() as ItemStatusLog), id: d.id }));
         setItemStatusLogs(loaded);
+        setIsItemStatusLogsLoaded(true);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'item_logs')
     );
@@ -886,87 +892,98 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   }, [products, expenses, bales]);
 
-  // Auto-heal orders: if a transaction exists with an order reference, ensure the order is present in orders state and Firestore
+  // Recover missing POS orders only after their source data has loaded.
   useEffect(() => {
-    if (transactions.length > 0) {
-      const missingTxs = transactions.filter((tx) => {
-        if (tx.flowType !== 'inflow') return false;
-        if (tx.category !== 'POS Sales' && !tx.orderId?.startsWith('pos_')) return false;
-        const linkedId = tx.orderId;
-        if (!linkedId) return false;
-        return !orders.some((o) => o.id === linkedId);
-      });
-
-      if (missingTxs.length > 0) {
-        missingTxs.forEach(async (tx) => {
-          const ordNumMatch = tx.description?.match(/#(EX-[0-9]+|POS-[0-9]+)/);
-          const orderNum = ordNumMatch
-            ? ordNumMatch[1]
-            : `POS-${Date.now().toString().slice(-6)}`;
-
-          const custNameMatch = tx.description?.match(/\(([^)]+)\)/);
-          const custName = custNameMatch ? custNameMatch[1] : 'Walk-in Customer';
-
-          const matchedLog = itemStatusLogs.find(
-            (l) => l.notes && l.notes.includes(orderNum)
-          );
-
-          const matchedProduct = matchedLog
-            ? products.find((p) => p.id === matchedLog.productId)
-            : null;
-
-          const restoredOrder: Order = {
-            id: tx.orderId!,
-            orderNumber: orderNum,
-            customerName: custName,
-            items: matchedLog
-              ? [
-                  {
-                    productId: matchedLog.productId,
-                    name: matchedLog.productName,
-                    category: matchedProduct?.category,
-                    size: matchedProduct?.size || 'Free Size',
-                    price: matchedProduct?.sellingPrice || tx.inflow || 0,
-                    costPrice: matchedProduct?.costPrice || 0,
-                    quantity: matchedLog.quantity || 1,
-                    imageUrl: matchedProduct?.imageUrl || '',
-                    baleCode: matchedProduct?.baleCode || '',
-                  },
-                ]
-              : [
-                  {
-                    productId: 'recovered',
-                    name: 'Store Item',
-                    size: 'Free Size',
-                    price: tx.inflow || 0,
-                    costPrice: 0,
-                    quantity: 1,
-                    imageUrl: '',
-                    baleCode: '',
-                  },
-                ],
-            totalAmount: matchedProduct ? matchedProduct.sellingPrice : tx.inflow || 0,
-            status: 'completed',
-            discount: 0,
-            amountTendered: tx.inflow || 0,
-            changeAmount: 0,
-            paymentMethod: tx.paymentMethod || 'gcash',
-            createdAt: tx.createdAt || new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-
-          setOrders((prev) => {
-            const updated = [restoredOrder, ...prev.filter((o) => o.id !== restoredOrder.id)];
-            localStorage.setItem(localCacheKey('orders'), JSON.stringify(updated));
-            return updated;
-          });
-          await setDoc(doc(db, 'orders', restoredOrder.id), cleanFirestoreData(restoredOrder)).catch(
-            console.warn
-          );
-        });
-      }
+    if (
+      !isOrdersLoaded ||
+      !isProductsLoaded ||
+      !isTransactionsLoaded ||
+      !isItemStatusLogsLoaded ||
+      transactions.length === 0
+    ) {
+      return;
     }
-  }, [transactions, orders, itemStatusLogs, products]);
+
+    const recoverableTransactions = transactions.filter((transaction) => {
+      if (transaction.flowType !== 'inflow') return false;
+      if (transaction.category !== 'POS Sales' && !transaction.orderId?.startsWith('pos_')) return false;
+      if (!transaction.orderId) return false;
+
+      const existingOrder = orders.find((order) => order.id === transaction.orderId);
+      return (
+        !existingOrder ||
+        existingOrder.items.some(
+          (item) => item.productId === 'recovered' && item.name === 'Store Item',
+        )
+      );
+    });
+
+    recoverableTransactions.forEach(async (transaction) => {
+      const orderNumMatch = transaction.description?.match(/#(EX-[0-9]+|POS-[0-9]+)/);
+      if (!orderNumMatch) return;
+
+      const orderNumber = orderNumMatch[1];
+      const matchedLogs = itemStatusLogs.filter(
+        (log) => log.type === 'sold' && log.notes?.includes(`#${orderNumber}`),
+      );
+      if (matchedLogs.length === 0) return;
+
+      const existingOrder = orders.find((order) => order.id === transaction.orderId);
+      const customerNameMatch = transaction.description?.match(/\(([^)]+)\)/);
+      const customerName = customerNameMatch
+        ? customerNameMatch[1]
+        : existingOrder?.customerName || 'Walk-in Customer';
+      const recoveredItems = matchedLogs.map((log) => {
+        const product = products.find((candidate) => candidate.id === log.productId);
+        return {
+          productId: log.productId,
+          name: log.productName || product?.name || 'Item',
+          category: product?.category,
+          size: product?.size || 'Free Size',
+          price: Number(product?.sellingPrice) || 0,
+          costPrice: Number(product?.costPrice) || 0,
+          quantity: Number(log.quantity) > 0 ? Number(log.quantity) : 1,
+          imageUrl: product?.imageUrl || '',
+          baleCode: product?.baleCode || '',
+        };
+      });
+      const restoredOrder: Order = {
+        id: transaction.orderId!,
+        orderNumber,
+        customerName,
+        items: recoveredItems,
+        totalAmount: existingOrder?.totalAmount ?? (Number(transaction.inflow) || 0),
+        status: existingOrder?.status || 'completed',
+        discount: existingOrder?.discount || 0,
+        amountTendered: existingOrder?.amountTendered ?? (Number(transaction.inflow) || 0),
+        changeAmount: existingOrder?.changeAmount || 0,
+        paymentMethod: existingOrder?.paymentMethod || transaction.paymentMethod || 'gcash',
+        createdAt: existingOrder?.createdAt || transaction.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      try {
+        await setDoc(doc(db, 'orders', restoredOrder.id), cleanFirestoreData(restoredOrder));
+        setOrders((previous) => {
+          const updated = [restoredOrder, ...previous.filter((order) => order.id !== restoredOrder.id)];
+          localStorage.setItem(localCacheKey('orders'), JSON.stringify(updated));
+          return updated;
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `orders/${restoredOrder.id}`);
+        showMutationError('restore', 'POS order', error);
+      }
+    });
+  }, [
+    transactions,
+    orders,
+    itemStatusLogs,
+    products,
+    isOrdersLoaded,
+    isProductsLoaded,
+    isTransactionsLoaded,
+    isItemStatusLogsLoaded,
+  ]);
 
   // Bale Management
   const addBale = async (baleData: Omit<Bale, 'id' | 'totalSalesMade' | 'createdAt'>) => {
