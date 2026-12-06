@@ -91,6 +91,8 @@ async function uploadProductImageFiles(
 export const InventoryManagementView: React.FC = () => {
   const {
     bales,
+    orders,
+    isOrdersLoaded,
     categories,
     products,
     suppliers,
@@ -600,6 +602,25 @@ export const InventoryManagementView: React.FC = () => {
     (categoryPage - 1) * PAGE_SIZE,
     categoryPage * PAGE_SIZE,
   );
+  const soldQuantityByBaleCode = useMemo(() => {
+    const productsById = new Map(products.map((product) => [product.id, product]));
+    const quantities = new Map<string, number>();
+
+    orders.forEach((order) => {
+      if (order.status === 'cancelled') return;
+
+      order.items.forEach((item) => {
+        const baleCode = (item.baleCode || productsById.get(item.productId)?.baleCode || '')
+          .trim()
+          .toLowerCase();
+        const quantity = Number(item.quantity);
+        if (!baleCode || !Number.isFinite(quantity) || quantity <= 0) return;
+        quantities.set(baleCode, (quantities.get(baleCode) || 0) + quantity);
+      });
+    });
+
+    return quantities;
+  }, [orders, products]);
   const filteredBales = useMemo(
     () => {
       const query = baleSearch.toLocaleLowerCase();
@@ -1547,7 +1568,12 @@ export const InventoryManagementView: React.FC = () => {
                         {/* Break-Even Progress */}
                         <div className="space-y-1.5 pt-1 border-t border-stone-800">
                           <div className="flex justify-between items-center text-xs">
-                            <span className="text-stone-400 text-[11px]">Sales Made: ₱{sales.toLocaleString()}</span>
+                            <span className="text-stone-400 text-[11px]">
+                              Sales Made: ₱{sales.toLocaleString()} /{' '}
+                              {isOrdersLoaded
+                                ? `${soldQuantityByBaleCode.get(b.baleCode.trim().toLowerCase()) || 0} pcs`
+                                : '...'}
+                            </span>
                             {isBreakEven ? (
                               <span className="text-emerald-400 font-bold text-[11px] font-mono">
                                 +{diff > 0 ? `₱${diff.toLocaleString()} Profit` : 'Breakeven!'}
@@ -1615,7 +1641,7 @@ export const InventoryManagementView: React.FC = () => {
                         <th className="py-3 px-3 text-center">Pieces</th>
                         <th className="py-3 px-3 text-right">Total Bale Price</th>
                         <th className="py-3 px-3 text-right">Price / Piece</th>
-                        <th className="py-3 px-3 text-right">Total Sales Made</th>
+                        <th className="py-3 px-3 text-right">Sales Made / Qty Sold</th>
                         <th className="py-3 px-4 min-w-[200px]">Break-Even Status</th>
                         <th className="py-3 px-3 text-center">Status</th>
                         <th className="py-3 px-3 text-center">Action</th>
@@ -1648,8 +1674,11 @@ export const InventoryManagementView: React.FC = () => {
                             <td className="py-3.5 px-3 text-right text-amber-400">
                               ₱{b.pricePerPiece.toFixed(2)}
                             </td>
-                            <td className="py-3.5 px-3 text-right font-bold text-emerald-400">
-                              ₱{sales.toLocaleString()}
+                            <td className="whitespace-nowrap py-3.5 px-3 text-right font-bold text-emerald-400">
+                              ₱{sales.toLocaleString()} /{' '}
+                              {isOrdersLoaded
+                                ? `${soldQuantityByBaleCode.get(b.baleCode.trim().toLowerCase()) || 0} pcs`
+                                : '...'}
                             </td>
 
                             {/* Break-even status indicator as requested */}
