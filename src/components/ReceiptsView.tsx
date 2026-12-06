@@ -352,7 +352,7 @@ export const ReceiptsView: React.FC = () => {
                   <tr className="text-[11px] uppercase text-stone-400">
                     <th className="px-4 py-3">Receipt</th>
                     <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3 text-center">Items</th>
+                    <th className="px-4 py-3 text-center">Total pcs</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3 text-right">Total</th>
                     <th className="px-4 py-3">Payment</th>
@@ -369,7 +369,12 @@ export const ReceiptsView: React.FC = () => {
                       <td className="px-4 py-3 font-sans text-stone-200">
                         {order.customerName || 'Walk-in Customer'}
                       </td>
-                      <td className="px-4 py-3 text-center">{order.items.length}</td>
+                      <td className="px-4 py-3 text-center">
+                        {order.items.reduce((total, item) => {
+                          const quantity = Number(item.quantity);
+                          return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 1);
+                        }, 0)}
+                      </td>
                       <td className="max-w-56 px-4 py-3 font-sans text-stone-300">
                         {hasSalesDataLoadError
                           ? 'Unavailable'
