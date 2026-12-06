@@ -1068,26 +1068,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       <section aria-label="Additional business insights" className="space-y-5">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           <div className="p-5 sm:p-6 rounded-2xl glass-panel space-y-4">
-            <div className="flex items-center justify-between gap-3 border-b border-orange-500/20 pb-3">
+            <div className="border-b border-orange-500/20 pb-3">
               <div className="min-w-0">
                 <h2 className="flex items-center gap-2 text-lg font-bold leading-tight text-white">
                   <Trophy className="h-5 w-5 shrink-0 text-emerald-400" />
                   Best-selling categories
                 </h2>
               </div>
-              {isBestSellingCategoriesLoaded && !hasSalesDataLoadError && (
-                <div className="flex shrink-0 flex-col items-end gap-1.5 text-[10px] sm:text-xs">
-                  <span className="whitespace-nowrap rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 font-semibold text-emerald-300">
-                    {totalCategoryUnitsSold.toLocaleString()} units
-                  </span>
-                  <span className="whitespace-nowrap rounded-lg border border-orange-500/20 bg-orange-500/10 px-2.5 py-1.5 font-semibold text-orange-300">
-                    Total sales: ₱{kpis.totalSales.toLocaleString(undefined, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                </div>
-              )}
             </div>
             {hasSalesDataLoadError ? (
               <p className="py-8 text-center text-sm text-red-300" role="alert">
@@ -1105,8 +1092,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   <thead className="sticky top-0 border-b border-stone-800 bg-stone-950 text-[10px] uppercase tracking-wider text-stone-500">
                     <tr>
                       <th className="py-2.5 pr-3">Category</th>
-                      <th className="px-3 py-2.5 text-right">Units sold</th>
-                      <th className="py-2.5 pl-3 text-right">Total amount</th>
+                      <th className="px-3 py-2.5 text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <span>Units sold</span>
+                          <span
+                            aria-label="Total units sold"
+                            className="whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-semibold normal-case tracking-normal text-emerald-300"
+                          >
+                            Total: {totalCategoryUnitsSold.toLocaleString()}
+                          </span>
+                        </div>
+                      </th>
+                      <th className="py-2.5 pl-3 text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <span>Total amount</span>
+                          <span
+                            aria-label="Total sales amount"
+                            className="whitespace-nowrap rounded-md border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-semibold normal-case tracking-normal text-orange-300"
+                          >
+                            ₱{kpis.totalSales.toLocaleString(undefined, {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                        </div>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-800/70">
