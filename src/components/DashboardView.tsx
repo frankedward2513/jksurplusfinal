@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { ActiveTab } from './Navbar';
 import { addMissingPosInflows, getLocalDateKey, isDateWithinFilter } from '../utils/financialInflow';
-import { getSoldQuantitiesByBaleCode } from '../utils/baleSales';
+import { getBaleSalesByCode } from '../utils/baleSales';
 
 type DateFilterPreset = 'all' | 'today' | 'last7' | 'this_month' | 'custom';
 
@@ -176,8 +176,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         .reduce((total, bale) => total + Math.max(0, Number(bale.totalPurchasePrice) || 0), 0),
     [bales, dateFilter, customStart, customEnd],
   );
-  const soldQuantityByBaleCode = useMemo(
-    () => getSoldQuantitiesByBaleCode(orders, products),
+  const baleSalesByCode = useMemo(
+    () => getBaleSalesByCode(orders, products),
     [orders, products],
   );
 
@@ -267,19 +267,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   }, [filteredData.orders, categories, products, bestSellingMonth, bestSellingYear]);
   const isBestSellingCategoriesLoaded = isCategoriesLoaded && isProductsLoaded && isOrdersLoaded;
   const totalCategoryUnitsSold = bestSellingCategories.reduce((sum, category) => sum + category.unitsSold, 0);
-  const bestSellingTotalSales = useMemo(
-    () =>
-      filteredData.inflows.reduce((total, transaction) => {
-        const dateKey = getLocalDateKey(transaction.date || transaction.createdAt);
-        if (
-          (bestSellingMonth || bestSellingYear) &&
-          (!dateKey || !matchesMonthYearFilter(dateKey, bestSellingMonth, bestSellingYear))
-        ) {
-          return total;
-        }
-        return total + (Number(transaction.inflow) || 0);
-      }, 0),
-    [filteredData.inflows, bestSellingMonth, bestSellingYear],
+  const bestSellingTotalSales = bestSellingCategories.reduce(
+    (total, category) => total + category.salesAmount,
+    0,
   );
 
   const salesInflows = useMemo(() => {
@@ -341,7 +331,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             ? purchaseCost / quantityPurchase
             : 0;
       const soldQuantity =
-        soldQuantityByBaleCode.get(bale.baleCode.trim().toLowerCase()) || 0;
+        baleSalesByCode.get(bale.baleCode.trim().toLowerCase())?.quantitySold || 0;
 
       return sum + Math.max(0, purchaseCost - soldQuantity * costPerPiece);
     }, 0);
@@ -361,7 +351,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     transactions.length,
     filteredBalePurchaseTotal,
     bales,
-    soldQuantityByBaleCode,
+    baleSalesByCode,
   ]);
   const isBaleExpensesReady = isBalesLoaded && !hasBalesLoadError;
   const baleExpensesStatus = hasBalesLoadError ? 'Unavailable' : !isBalesLoaded ? 'Loading...' : undefined;

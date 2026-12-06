@@ -43,11 +43,13 @@ export const FinanceManagementView: React.FC = () => {
     transactions,
     orders,
     products,
+    deleteBale,
     addExpenseAccount,
     updateExpenseAccount,
     deleteExpenseAccount,
     addExpense,
     deleteTransaction,
+    deleteReceipt,
     showFormAlert,
   } = useStore();
   const today = new Date();
@@ -74,7 +76,7 @@ export const FinanceManagementView: React.FC = () => {
 
   // Deletion confirmation state to prevent accidental deletes
   const [deleteTarget, setDeleteTarget] = useState<{
-    type: 'transaction' | 'expense_account';
+    type: 'transaction' | 'expense_account' | 'order_fallback' | 'bale_purchase';
     id: string;
     title: string;
     message: string;
@@ -89,6 +91,10 @@ export const FinanceManagementView: React.FC = () => {
     try {
       if (deleteTarget.type === 'transaction') {
         await deleteTransaction(deleteTarget.id);
+      } else if (deleteTarget.type === 'order_fallback') {
+        await deleteReceipt(deleteTarget.id);
+      } else if (deleteTarget.type === 'bale_purchase') {
+        await deleteBale(deleteTarget.id);
       } else if (deleteTarget.type === 'expense_account') {
         await deleteExpenseAccount(deleteTarget.id);
       }
@@ -1636,10 +1642,35 @@ export const FinanceManagementView: React.FC = () => {
                               ? `+₱${(tx.inflow || 0).toLocaleString()}`
                               : `-₱${(tx.outflow || 0).toLocaleString()}`}
                           </span>
-                          {!tx.isOrderFallback && !tx.isBalePurchase && (
-                            <button
-                              type="button"
-                              onClick={() => {
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (tx.isOrderFallback && tx.orderId) {
+                                setDeleteTarget({
+                                  type: 'order_fallback',
+                                  id: tx.orderId,
+                                  title: 'Delete POS Sale Transaction?',
+                                  message: 'This POS sale and its generated financial transaction record will be moved to exBIN.',
+                                  itemName: tx.description,
+                                  details: [
+                                    { label: 'Date', value: tx.date || tx.createdAt.split('T')[0] },
+                                    { label: 'Amount', value: `₱${(tx.inflow || 0).toLocaleString()}` },
+                                    { label: 'Payment Method', value: tx.paymentMethod.replace('_', ' ').toUpperCase() },
+                                  ],
+                                });
+                              } else if (tx.isBalePurchase) {
+                                setDeleteTarget({
+                                  type: 'bale_purchase',
+                                  id: tx.id.replace('bale_purchase_', ''),
+                                  title: 'Delete Bale Purchase Transaction?',
+                                  message: 'This bale purchase and its financial transaction record will be moved to exBIN.',
+                                  itemName: tx.description,
+                                  details: [
+                                    { label: 'Date', value: tx.date || tx.createdAt.split('T')[0] },
+                                    { label: 'Amount', value: `₱${(tx.outflow || 0).toLocaleString()}` },
+                                  ],
+                                });
+                              } else {
                                 setDeleteTarget({
                                   type: 'transaction',
                                   id: tx.id,
@@ -1653,13 +1684,14 @@ export const FinanceManagementView: React.FC = () => {
                                     { label: 'Description', value: tx.description || 'N/A' },
                                   ],
                                 });
-                              }}
-                              className="record-delete-action p-1 rounded-lg text-stone-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
-                              title="Delete Transaction"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                              }
+                            }}
+                            className="record-delete-action p-1 rounded-lg text-stone-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                            title="Delete Transaction"
+                            aria-label={`Delete transaction ${tx.description}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1714,10 +1746,35 @@ export const FinanceManagementView: React.FC = () => {
                             {tx.outflow ? `₱${tx.outflow.toLocaleString()}` : '—'}
                           </td>
                           <td className="py-3.5 px-3 text-center">
-                            {!tx.isOrderFallback && !tx.isBalePurchase && (
-                              <button
-                                type="button"
-                                onClick={() => {
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (tx.isOrderFallback && tx.orderId) {
+                                  setDeleteTarget({
+                                    type: 'order_fallback',
+                                    id: tx.orderId,
+                                    title: 'Delete POS Sale Transaction?',
+                                    message: 'This POS sale and its generated financial transaction record will be moved to exBIN.',
+                                    itemName: tx.description,
+                                    details: [
+                                      { label: 'Date', value: tx.date || tx.createdAt.split('T')[0] },
+                                      { label: 'Amount', value: `₱${(tx.inflow || 0).toLocaleString()}` },
+                                      { label: 'Payment Method', value: tx.paymentMethod.replace('_', ' ').toUpperCase() },
+                                    ],
+                                  });
+                                } else if (tx.isBalePurchase) {
+                                  setDeleteTarget({
+                                    type: 'bale_purchase',
+                                    id: tx.id.replace('bale_purchase_', ''),
+                                    title: 'Delete Bale Purchase Transaction?',
+                                    message: 'This bale purchase and its financial transaction record will be moved to exBIN.',
+                                    itemName: tx.description,
+                                    details: [
+                                      { label: 'Date', value: tx.date || tx.createdAt.split('T')[0] },
+                                      { label: 'Amount', value: `₱${(tx.outflow || 0).toLocaleString()}` },
+                                    ],
+                                  });
+                                } else {
                                   setDeleteTarget({
                                     type: 'transaction',
                                     id: tx.id,
@@ -1731,13 +1788,14 @@ export const FinanceManagementView: React.FC = () => {
                                       { label: 'Description', value: tx.description || 'N/A' },
                                     ],
                                   });
-                                }}
-                                className="record-delete-action p-1.5 rounded-lg text-stone-400 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
-                                title="Delete Transaction"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                                }
+                              }}
+                              className="record-delete-action p-1.5 rounded-lg text-stone-400 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                              title="Delete Transaction"
+                              aria-label={`Delete transaction ${tx.description}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </td>
                         </tr>
                       ))}

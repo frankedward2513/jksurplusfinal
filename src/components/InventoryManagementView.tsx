@@ -19,7 +19,7 @@ import { ViewProductLostModal } from './ViewProductLostModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { PAGE_SIZE, Pagination } from './Pagination';
 import { formatContactNumber, isValidContactNumber, isValidEmail } from '../utils/validation';
-import { getSoldQuantitiesByBaleCode } from '../utils/baleSales';
+import { getBaleSalesByCode } from '../utils/baleSales';
 import { supabase } from '../lib/supabase';
 
 const PRODUCT_IMAGE_BUCKET = 'exins-product-images';
@@ -32,6 +32,9 @@ const PRODUCT_IMAGE_EXTENSIONS: Record<string, string> = {
   'image/gif': 'gif',
   'image/avif': 'avif',
 };
+
+const formatBaleSales = (amount: number) =>
+  amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function getProductImageUrls(product: Product): string[] {
   const imageUrls = product.imageUrls?.filter((url) => url.trim().length > 0) || [];
@@ -603,8 +606,8 @@ export const InventoryManagementView: React.FC = () => {
     (categoryPage - 1) * PAGE_SIZE,
     categoryPage * PAGE_SIZE,
   );
-  const soldQuantityByBaleCode = useMemo(
-    () => getSoldQuantitiesByBaleCode(orders, products),
+  const baleSalesByCode = useMemo(
+    () => getBaleSalesByCode(orders, products),
     [orders, products],
   );
   const filteredBales = useMemo(
@@ -616,7 +619,8 @@ export const InventoryManagementView: React.FC = () => {
           if (!query) return true;
 
           const totalCost = bale.totalPurchasePrice || 1;
-          const sales = bale.totalSalesMade || 0;
+          const sales =
+            baleSalesByCode.get(bale.baleCode.trim().toLowerCase())?.salesMade || 0;
           const difference = Math.abs(sales - totalCost);
           const breakEvenStatus =
             sales > totalCost
@@ -650,7 +654,7 @@ export const InventoryManagementView: React.FC = () => {
         })
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     },
-    [bales, baleSearch],
+    [bales, baleSearch, baleSalesByCode],
   );
   const visibleBales = filteredBales.slice((balePage - 1) * PAGE_SIZE, balePage * PAGE_SIZE);
   const visibleProducts = filteredProductsList.slice(
@@ -1492,7 +1496,8 @@ export const InventoryManagementView: React.FC = () => {
                 <div className="block md:hidden space-y-3">
                   {visibleBales.map((b) => {
                     const totalCost = b.totalPurchasePrice || 1;
-                    const sales = b.totalSalesMade || 0;
+                    const baleSales = baleSalesByCode.get(b.baleCode.trim().toLowerCase());
+                    const sales = baleSales?.salesMade || 0;
                     const progressPct = Math.min(100, Math.round((sales / totalCost) * 100));
                     const isBreakEven = sales >= totalCost;
                     const diff = Math.abs(sales - totalCost);
@@ -1555,9 +1560,9 @@ export const InventoryManagementView: React.FC = () => {
                         <div className="space-y-1.5 pt-1 border-t border-stone-800">
                           <div className="flex justify-between items-center text-xs">
                             <span className="text-stone-400 text-[11px]">
-                              Sales Made: ₱{sales.toLocaleString()} /{' '}
+                              Sales Made:{' '}
                               {isOrdersLoaded
-                                ? `${soldQuantityByBaleCode.get(b.baleCode.trim().toLowerCase()) || 0} pcs`
+                                ? `₱${formatBaleSales(sales)} / ${baleSales?.quantitySold || 0} pcs`
                                 : '...'}
                             </span>
                             {isBreakEven ? (
@@ -1636,7 +1641,8 @@ export const InventoryManagementView: React.FC = () => {
                     <tbody className="divide-y divide-stone-800 font-mono">
                       {visibleBales.map((b) => {
                         const totalCost = b.totalPurchasePrice || 1;
-                        const sales = b.totalSalesMade || 0;
+                        const baleSales = baleSalesByCode.get(b.baleCode.trim().toLowerCase());
+                        const sales = baleSales?.salesMade || 0;
                         const progressPct = Math.min(100, Math.round((sales / totalCost) * 100));
                         const isBreakEven = sales >= totalCost;
                         const diff = Math.abs(sales - totalCost);
@@ -1661,10 +1667,10 @@ export const InventoryManagementView: React.FC = () => {
                               ₱{b.pricePerPiece.toFixed(2)}
                             </td>
                             <td className="whitespace-nowrap py-3.5 px-3 text-right font-bold text-emerald-400">
-                              ₱{sales.toLocaleString()} /{' '}
+                              {isOrdersLoaded ? `₱${formatBaleSales(sales)} / ` : '...'}
                               {isOrdersLoaded
-                                ? `${soldQuantityByBaleCode.get(b.baleCode.trim().toLowerCase()) || 0} pcs`
-                                : '...'}
+                                ? `${baleSales?.quantitySold || 0} pcs`
+                                : ''}
                             </td>
 
                             {/* Break-even status indicator as requested */}
