@@ -1167,7 +1167,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                             aria-label="Total units sold"
                             className="whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-semibold normal-case tracking-normal text-emerald-300"
                           >
-                            Total: {totalCategoryUnitsSold.toLocaleString()}
+                            {totalCategoryUnitsSold.toLocaleString()}
                           </span>
                         </div>
                       </th>
