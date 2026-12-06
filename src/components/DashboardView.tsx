@@ -72,6 +72,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const [customEnd, setCustomEnd] = useState<string>('');
   const [monthlyBreakdownMonth, setMonthlyBreakdownMonth] = useState('');
   const [monthlyBreakdownYear, setMonthlyBreakdownYear] = useState('');
+  const [bestSellingMonth, setBestSellingMonth] = useState('');
+  const [bestSellingYear, setBestSellingYear] = useState('');
   const [topCustomersMonth, setTopCustomersMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -152,6 +154,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       inflows: matchedInflows,
     };
   }, [orders, expenses, transactions, allInflowTransactions, dateFilter, customStart, customEnd]);
+  const bestSellingYears = useMemo(() => {
+    const years = new Set<string>();
+    orders.forEach((order) => {
+      const dateKey = getLocalDateKey(order.createdAt);
+      if (dateKey) years.add(dateKey.slice(0, 4));
+    });
+    allInflowTransactions.forEach((transaction) => {
+      const dateKey = getLocalDateKey(transaction.date || transaction.createdAt);
+      if (dateKey) years.add(dateKey.slice(0, 4));
+    });
+    return [...years].sort((a, b) => b.localeCompare(a));
+  }, [orders, allInflowTransactions]);
   const filteredBalePurchaseTotal = useMemo(
     () =>
       bales
@@ -183,7 +197,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     const totals = new Map<string, { unitsSold: number; salesAmount: number }>();
 
     filteredData.orders
-      .filter((order) => order.status !== 'cancelled')
+      .filter((order) => {
+        if (order.status === 'cancelled') return false;
+        if (!bestSellingMonth && !bestSellingYear) return true;
+        const dateKey = getLocalDateKey(order.createdAt);
+        return !!dateKey && matchesMonthYearFilter(dateKey, bestSellingMonth, bestSellingYear);
+      })
       .forEach((order) => {
         const lines = order.items.map((item) => {
           const itemName = item.name.trim().toLowerCase();
@@ -238,9 +257,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         salesAmount: Math.round(total.salesAmount * 100) / 100,
       }))
       .sort((a, b) => b.unitsSold - a.unitsSold || b.salesAmount - a.salesAmount || a.name.localeCompare(b.name));
-  }, [filteredData.orders, categories, products]);
+  }, [filteredData.orders, categories, products, bestSellingMonth, bestSellingYear]);
   const isBestSellingCategoriesLoaded = isCategoriesLoaded && isProductsLoaded && isOrdersLoaded;
   const totalCategoryUnitsSold = bestSellingCategories.reduce((sum, category) => sum + category.unitsSold, 0);
+  const bestSellingTotalSales = useMemo(
+    () =>
+      filteredData.inflows.reduce((total, transaction) => {
+        const dateKey = getLocalDateKey(transaction.date || transaction.createdAt);
+        if (
+          (bestSellingMonth || bestSellingYear) &&
+          (!dateKey || !matchesMonthYearFilter(dateKey, bestSellingMonth, bestSellingYear))
+        ) {
+          return total;
+        }
+        return total + (Number(transaction.inflow) || 0);
+      }, 0),
+    [filteredData.inflows, bestSellingMonth, bestSellingYear],
+  );
 
   const salesInflows = useMemo(() => {
     return allInflowTransactions.map((transaction) => ({
@@ -1068,12 +1101,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       <section aria-label="Additional business insights" className="space-y-5">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           <div className="p-5 sm:p-6 rounded-2xl glass-panel space-y-4">
-            <div className="border-b border-orange-500/20 pb-3">
+            <div className="flex flex-col gap-3 border-b border-orange-500/20 pb-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <h2 className="flex items-center gap-2 text-lg font-bold leading-tight text-white">
                   <Trophy className="h-5 w-5 shrink-0 text-emerald-400" />
                   Best-selling categories
                 </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:justify-end">
+                <Calendar className="h-4 w-4 text-orange-400" />
+                <label htmlFor="dashboard-best-selling-month" className="text-stone-300">
+                  Month
+                </label>
+                <select
+                  id="dashboard-best-selling-month"
+                  value={bestSellingMonth}
+                  onChange={(event) => setBestSellingMonth(event.target.value)}
+                  className="w-28 cursor-pointer rounded-lg border border-orange-500/30 bg-stone-900 px-2 py-1.5 text-stone-100 focus:border-orange-500 focus:outline-none"
+                >
+                  <option value="">Any</option>
+                  {MONTH_OPTIONS.map((month, index) => (
+                    <option key={month} value={String(index + 1).padStart(2, '0')}>
+                      {month}
+                    </option>
+                  ))}
+                </select>
+                <label htmlFor="dashboard-best-selling-year" className="text-stone-300">
+                  Year
+                </label>
+                <select
+                  id="dashboard-best-selling-year"
+                  value={bestSellingYear}
+                  onChange={(event) => setBestSellingYear(event.target.value)}
+                  className="w-24 cursor-pointer rounded-lg border border-orange-500/30 bg-stone-900 px-2 py-1.5 text-stone-100 focus:border-orange-500 focus:outline-none"
+                >
+                  <option value="">Any</option>
+                  {bestSellingYears.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
             {hasSalesDataLoadError ? (
@@ -1084,7 +1152,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <p className="py-8 text-center text-sm text-stone-400">Loading category sales...</p>
             ) : bestSellingCategories.length === 0 ? (
               <p className="py-8 text-center text-sm text-stone-400">
-                No category sales in the selected date range.
+                No category sales match the selected date filters.
               </p>
             ) : (
               <div className="max-h-72 overflow-y-auto">
@@ -1110,7 +1178,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                             aria-label="Total sales amount"
                             className="whitespace-nowrap rounded-md border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-semibold normal-case tracking-normal text-orange-300"
                           >
-                            ₱{kpis.totalSales.toLocaleString(undefined, {
+                            ₱{bestSellingTotalSales.toLocaleString(undefined, {
                               minimumFractionDigits: 2,
                               maximumFractionDigits: 2,
                             })}
