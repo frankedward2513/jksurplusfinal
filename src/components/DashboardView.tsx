@@ -369,44 +369,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // Monthly performance breakdown data
   const monthlyBreakdown = useMemo(() => {
     const monthMap: Record<string, { monthKey: string; label: string; inflow: number; outflow: number }> = {};
-    const expenseIds = new Set(expenses.map((expense) => expense.id));
-    const getMonthTotals = (dateKey: string) => {
-      const monthKey = dateKey.slice(0, 7);
-      if (!monthMap[monthKey]) {
-        const [year, month] = monthKey.split('-').map(Number);
-        const label = new Date(year, month - 1, 1).toLocaleString('default', {
-          month: 'long',
-          year: 'numeric',
-        });
-        monthMap[monthKey] = { monthKey, label, inflow: 0, outflow: 0 };
-      }
-      return monthMap[monthKey];
-    };
 
     transactions.forEach((tx) => {
       if (tx.flowType !== 'outflow') return;
       const dateKey = getLocalDateKey(tx.date || tx.createdAt);
       if (!dateKey) return;
-      if (tx.expenseId && expenseIds.has(tx.expenseId)) return;
-      getMonthTotals(dateKey).outflow += Number(tx.outflow) || 0;
-    });
+      const key = dateKey.slice(0, 7);
+      const [year, month] = key.split('-').map(Number);
+      const label = new Date(year, month - 1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
 
-    expenses.forEach((expense) => {
-      const dateKey = getLocalDateKey(expense.date || expense.createdAt);
-      if (!dateKey) return;
-      getMonthTotals(dateKey).outflow += Number(expense.amount) || 0;
+      if (!monthMap[key]) {
+        monthMap[key] = { monthKey: key, label, inflow: 0, outflow: 0 };
+      }
+      monthMap[key].outflow += Number(tx.outflow) || 0;
     });
 
     bales.forEach((bale) => {
       const dateKey = getLocalDateKey(bale.createdAt);
       if (!dateKey) return;
-      getMonthTotals(dateKey).outflow += Math.max(0, Number(bale.totalPurchasePrice) || 0);
+      const key = dateKey.slice(0, 7);
+      const [year, month] = key.split('-').map(Number);
+      const label = new Date(year, month - 1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+
+      if (!monthMap[key]) {
+        monthMap[key] = { monthKey: key, label, inflow: 0, outflow: 0 };
+      }
+      monthMap[key].outflow += Math.max(0, Number(bale.totalPurchasePrice) || 0);
     });
 
     salesInflows.forEach((sale) => {
       const dateKey = getLocalDateKey(sale.date);
       if (!dateKey) return;
-      getMonthTotals(dateKey).inflow += sale.amount;
+      const key = dateKey.slice(0, 7);
+      const [year, month] = key.split('-').map(Number);
+      const label = new Date(year, month - 1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+      if (!monthMap[key]) monthMap[key] = { monthKey: key, label, inflow: 0, outflow: 0 };
+      monthMap[key].inflow += sale.amount;
     });
 
     const sorted = Object.values(monthMap).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
@@ -419,16 +417,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         margin: margin.toFixed(1),
       };
     });
-  }, [transactions, expenses, salesInflows, bales]);
+  }, [transactions, salesInflows, bales]);
   const monthlyBreakdownYears = useMemo(
     () =>
-      [
-        ...new Set([
-          ...bestSellingYears,
-          ...monthlyBreakdown.map((row) => row.monthKey.slice(0, 4)),
-        ]),
-      ].sort((a, b) => b.localeCompare(a)),
-    [bestSellingYears, monthlyBreakdown],
+      [...new Set(monthlyBreakdown.map((row) => row.monthKey.slice(0, 4)))].sort((a, b) =>
+        b.localeCompare(a),
+      ),
+    [monthlyBreakdown],
   );
   const filteredMonthlyBreakdown = useMemo(
     () =>

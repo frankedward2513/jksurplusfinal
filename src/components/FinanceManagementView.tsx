@@ -427,12 +427,30 @@ export const FinanceManagementView: React.FC = () => {
   const monthlyExpenseBreakdown = useMemo(() => {
     const monthTotals = new Map<string, Map<string, { name: string; amount: number; count: number }>>();
 
+    if (selectedExpenseMonthKey) {
+      monthTotals.set(
+        selectedExpenseMonthKey,
+        new Map(
+          expenseAccounts.map((account) => [
+            account.id,
+            { name: account.name, amount: 0, count: 0 },
+          ]),
+        ),
+      );
+    }
+
     expenses.forEach((expense) => {
       const monthKey = expense.date?.slice(0, 7);
       if (!monthKey || monthKey !== selectedExpenseMonthKey) return;
 
       const accountsForMonth = monthTotals.get(monthKey) || new Map();
-      const accountKey = expense.accountId || expense.accountName;
+      const account =
+        expenseAccounts.find((candidate) => candidate.id === expense.accountId) ||
+        expenseAccounts.find(
+          (candidate) =>
+            candidate.name.toLocaleLowerCase() === expense.accountName?.toLocaleLowerCase(),
+        );
+      const accountKey = account?.id || expense.accountId || expense.accountName || 'general-operations';
       const current = accountsForMonth.get(accountKey) || {
         name: expense.accountName || 'General Operations',
         amount: 0,
@@ -444,7 +462,7 @@ export const FinanceManagementView: React.FC = () => {
       monthTotals.set(monthKey, accountsForMonth);
     });
 
-    if (selectedExpenseMonthKey && selectedMonthBalePurchases.length > 0) {
+    if (selectedExpenseMonthKey) {
       const accountsForMonth = monthTotals.get(selectedExpenseMonthKey) || new Map();
       accountsForMonth.set(BALE_PURCHASE_SUMMARY_KEY, {
         name: 'Bale Purchase',
