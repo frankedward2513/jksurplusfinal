@@ -620,6 +620,15 @@ export const ForecastingView: React.FC = () => {
                             onMouseLeave={() => setHoveredPoint(null)}
                             className="cursor-pointer"
                           >
+                            <rect
+                              x={x - pointGap / 2}
+                              y={pad.top}
+                              width={pointGap}
+                              height={gH}
+                              fill="transparent"
+                              pointerEvents="all"
+                            />
+
                             {/* Hover Guide Line */}
                             {isHovered && (
                               <line
