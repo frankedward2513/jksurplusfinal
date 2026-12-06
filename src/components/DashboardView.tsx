@@ -40,7 +40,7 @@ const MONTH_OPTIONS = [
 const matchesMonthYearFilter = (dateKey: string, month: string, year: string) => {
   if (year && !/^\d{4}$/.test(year)) return false;
   return (!year || dateKey.startsWith(`${year}-`)) &&
-    (!month || dateKey.endsWith(`-${month.padStart(2, '0')}`));
+    (!month || dateKey.slice(5, 7) === month.padStart(2, '0'));
 };
 
 interface DashboardViewProps {
