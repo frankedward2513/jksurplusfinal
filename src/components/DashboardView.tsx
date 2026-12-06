@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { ActiveTab } from './Navbar';
 import { addMissingPosInflows, getLocalDateKey, isDateWithinFilter } from '../utils/financialInflow';
+import { getSoldQuantitiesByBaleCode } from '../utils/baleSales';
 
 type DateFilterPreset = 'all' | 'today' | 'last7' | 'this_month' | 'custom';
 
@@ -175,6 +176,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         .reduce((total, bale) => total + Math.max(0, Number(bale.totalPurchasePrice) || 0), 0),
     [bales, dateFilter, customStart, customEnd],
   );
+  const soldQuantityByBaleCode = useMemo(
+    () => getSoldQuantitiesByBaleCode(orders, products),
+    [orders, products],
+  );
 
   const bestSellingCategories = useMemo(() => {
     const categoryNames = new Map<string, string>();
@@ -321,11 +326,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     // 4. Net Profit (Gross Profit - Total Expenses or Sales - Expenses)
     const netProfit = totalSales - totalExpenses;
 
-    // 5. Remaining Assets (Inventory remaining stock value)
-    const remainingAssets = products.reduce(
-      (sum, p) => sum + p.availableQuantity * (p.costPrice || p.sellingPrice * 0.5),
-      0
-    );
+    // Value remaining bale stock at purchase cost, subtracting the cost of sold pieces.
+    const remainingAssets = bales.reduce((sum, bale) => {
+      const totalPurchasePrice = Number(bale.totalPurchasePrice);
+      const purchaseCost = Number.isFinite(totalPurchasePrice) && totalPurchasePrice > 0
+        ? totalPurchasePrice
+        : 0;
+      const storedCostPerPiece = Number(bale.pricePerPiece);
+      const quantityPurchase = Number(bale.quantityPurchase);
+      const costPerPiece =
+        Number.isFinite(storedCostPerPiece) && storedCostPerPiece > 0
+          ? storedCostPerPiece
+          : Number.isFinite(quantityPurchase) && quantityPurchase > 0
+            ? purchaseCost / quantityPurchase
+            : 0;
+      const soldQuantity =
+        soldQuantityByBaleCode.get(bale.baleCode.trim().toLowerCase()) || 0;
+
+      return sum + Math.max(0, purchaseCost - soldQuantity * costPerPiece);
+    }, 0);
 
     return {
       totalCustomers: customers.length,
@@ -335,7 +354,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       netProfit,
       remainingAssets,
     };
-  }, [filteredData, products, orders, customers, transactions.length, filteredBalePurchaseTotal]);
+  }, [
+    filteredData,
+    orders,
+    customers,
+    transactions.length,
+    filteredBalePurchaseTotal,
+    bales,
+    soldQuantityByBaleCode,
+  ]);
   const isBaleExpensesReady = isBalesLoaded && !hasBalesLoadError;
   const baleExpensesStatus = hasBalesLoadError ? 'Unavailable' : !isBalesLoaded ? 'Loading...' : undefined;
 
@@ -814,8 +841,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <Package className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-black text-purple-300 truncate">₱{kpis.remainingAssets.toLocaleString()}</div>
-          <p className="text-[10px] sm:text-[11px] text-stone-400 mt-1 truncate">Stock asset value</p>
+          <div className="text-xl sm:text-2xl font-black text-purple-300 truncate">
+            {hasBalesLoadError || hasSalesDataLoadError
+              ? 'Unavailable'
+              : !isBalesLoaded || !isOrdersLoaded || !isProductsLoaded
+                ? 'Loading...'
+                : `₱${kpis.remainingAssets.toLocaleString()}`}
+          </div>
+          <p className="text-[10px] sm:text-[11px] text-stone-400 mt-1 truncate">
+            Bale cost less sold items' cost
+          </p>
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-pink-500 opacity-60" />
         </div>
       </div>

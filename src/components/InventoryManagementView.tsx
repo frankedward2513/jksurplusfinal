@@ -19,6 +19,7 @@ import { ViewProductLostModal } from './ViewProductLostModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { PAGE_SIZE, Pagination } from './Pagination';
 import { formatContactNumber, isValidContactNumber, isValidEmail } from '../utils/validation';
+import { getSoldQuantitiesByBaleCode } from '../utils/baleSales';
 import { supabase } from '../lib/supabase';
 
 const PRODUCT_IMAGE_BUCKET = 'exins-product-images';
@@ -602,25 +603,10 @@ export const InventoryManagementView: React.FC = () => {
     (categoryPage - 1) * PAGE_SIZE,
     categoryPage * PAGE_SIZE,
   );
-  const soldQuantityByBaleCode = useMemo(() => {
-    const productsById = new Map(products.map((product) => [product.id, product]));
-    const quantities = new Map<string, number>();
-
-    orders.forEach((order) => {
-      if (order.status === 'cancelled') return;
-
-      order.items.forEach((item) => {
-        const baleCode = (item.baleCode || productsById.get(item.productId)?.baleCode || '')
-          .trim()
-          .toLowerCase();
-        const quantity = Number(item.quantity);
-        if (!baleCode || !Number.isFinite(quantity) || quantity <= 0) return;
-        quantities.set(baleCode, (quantities.get(baleCode) || 0) + quantity);
-      });
-    });
-
-    return quantities;
-  }, [orders, products]);
+  const soldQuantityByBaleCode = useMemo(
+    () => getSoldQuantitiesByBaleCode(orders, products),
+    [orders, products],
+  );
   const filteredBales = useMemo(
     () => {
       const query = baleSearch.toLocaleLowerCase();
