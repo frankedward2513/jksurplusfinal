@@ -74,8 +74,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const [bestSellingMonth, setBestSellingMonth] = useState('');
   const [bestSellingYear, setBestSellingYear] = useState('');
   const [topCustomersMonth, setTopCustomersMonth] = useState(() => {
+    return String(new Date().getMonth() + 1).padStart(2, '0');
+  });
+  const [topCustomersYear, setTopCustomersYear] = useState(() => {
     const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return String(now.getFullYear());
   });
   const chartWrapperRef = useRef<HTMLDivElement>(null);
   const chartScrollRef = useRef<HTMLDivElement>(null);
@@ -397,24 +400,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   );
 
   const topCustomers = useMemo(() => {
-    const monthMatch = /^(\d{4})-(\d{2})$/.exec(topCustomersMonth);
-    if (!monthMatch) return [];
-    const year = Number(monthMatch[1]);
-    const month = Number(monthMatch[2]) - 1;
-    if (month < 0 || month > 11) return [];
-
     const customerTotals = new Map<string, { name: string; totalSpent: number }>();
 
     orders.forEach((order) => {
       if (order.status === 'cancelled') return;
-      const orderDate = new Date(order.createdAt);
-      if (
-        Number.isNaN(orderDate.getTime()) ||
-        orderDate.getFullYear() !== year ||
-        orderDate.getMonth() !== month
-      ) {
-        return;
-      }
+      const dateKey = getLocalDateKey(order.createdAt);
+      if (!dateKey || !matchesMonthYearFilter(dateKey, topCustomersMonth, topCustomersYear)) return;
 
       const name = (order.customerName || '').trim().replace(/\s+/g, ' ');
       const key = name.toLowerCase();
@@ -433,16 +424,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     return [...customerTotals.values()]
       .sort((a, b) => b.totalSpent - a.totalSpent || a.name.localeCompare(b.name))
       .slice(0, 10);
-  }, [orders, topCustomersMonth]);
+  }, [orders, topCustomersMonth, topCustomersYear]);
 
   const topCustomerYears = useMemo(() => {
-    const years = new Set<number>([new Date().getFullYear(), Number(topCustomersMonth.slice(0, 4))]);
+    const years = new Set<string>([String(new Date().getFullYear())]);
     orders.forEach((order) => {
-      const orderDate = new Date(order.createdAt);
-      if (!Number.isNaN(orderDate.getTime())) years.add(orderDate.getFullYear());
+      const dateKey = getLocalDateKey(order.createdAt);
+      if (dateKey) years.add(dateKey.slice(0, 4));
     });
-    return [...years].sort((a, b) => b - a);
-  }, [orders, topCustomersMonth]);
+    return [...years].sort((a, b) => b.localeCompare(a));
+  }, [orders]);
 
   const lowStockCategories = useMemo(() => {
     const categoryTotals = new Map<string, { name: string; availableUnits: number; productCount: number }>();
@@ -1342,12 +1333,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <label htmlFor="dashboard-top-customers-month">Month</label>
               <select
                 id="dashboard-top-customers-month"
-                value={topCustomersMonth.slice(5, 7)}
-                onChange={(event) =>
-                  setTopCustomersMonth(`${topCustomersMonth.slice(0, 4)}-${event.target.value}`)
-                }
+                value={topCustomersMonth}
+                onChange={(event) => setTopCustomersMonth(event.target.value)}
                 className="cursor-pointer rounded-xl border border-orange-500/30 bg-stone-900 px-3 py-2 text-white"
               >
+                <option value="">Any</option>
                 {MONTH_OPTIONS.map((month, index) => (
                   <option key={month} value={String(index + 1).padStart(2, '0')}>
                     {month}
@@ -1357,12 +1347,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <label htmlFor="dashboard-top-customers-year">Year</label>
               <select
                 id="dashboard-top-customers-year"
-                value={topCustomersMonth.slice(0, 4)}
-                onChange={(event) =>
-                  setTopCustomersMonth(`${event.target.value}-${topCustomersMonth.slice(5, 7)}`)
-                }
+                value={topCustomersYear}
+                onChange={(event) => setTopCustomersYear(event.target.value)}
                 className="cursor-pointer rounded-xl border border-orange-500/30 bg-stone-900 px-3 py-2 text-white"
               >
+                <option value="">Any</option>
                 {topCustomerYears.map((year) => (
                   <option key={year} value={year}>
                     {year}
@@ -1371,13 +1360,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               </select>
             </div>
           </div>
-          {!/^\d{4}-(0[1-9]|1[0-2])$/.test(topCustomersMonth) ? (
+          {topCustomers.length === 0 ? (
             <p className="py-8 text-center text-sm text-stone-400">
-              Select a month and year to see top customers.
-            </p>
-          ) : topCustomers.length === 0 ? (
-            <p className="py-8 text-center text-sm text-stone-400">
-              No customer sales found for this month.
+              No customer sales match the selected date filters.
             </p>
           ) : (
             <ol className="grid gap-2 sm:grid-cols-2">
