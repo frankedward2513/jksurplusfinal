@@ -265,16 +265,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     const recordedExpenses = transactions.length > 0 ? totalExpensesFromTx : totalExpensesFromList;
     const totalExpenses = recordedExpenses + filteredBalePurchaseTotal;
 
-    // 3. Gross Profit (Sales - Cost of Goods Sold)
+    // Gross profit is the net receipt total less the sold items' recorded cost.
+    const receiptTotal = filteredData.orders
+      .filter((order) => order.status !== 'cancelled')
+      .reduce((sum, order) => sum + Math.max(0, Number(order.totalAmount) || 0), 0);
     let cogs = 0;
     filteredData.orders
       .filter((o) => o.status !== 'cancelled')
       .forEach((order) => {
         order.items.forEach((item) => {
-          cogs += (item.costPrice || 0) * item.quantity;
+          const costPrice = Number(item.costPrice);
+          const quantity = Number(item.quantity);
+          if (Number.isFinite(costPrice) && costPrice >= 0 && Number.isFinite(quantity) && quantity > 0) {
+            cogs += costPrice * quantity;
+          }
         });
       });
-    const grossProfit = Math.max(0, totalSales - cogs);
+    const grossProfit = receiptTotal - cogs;
 
     // 4. Net Profit (Gross Profit - Total Expenses or Sales - Expenses)
     const netProfit = totalSales - totalExpenses;
