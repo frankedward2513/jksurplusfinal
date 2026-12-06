@@ -106,7 +106,7 @@ export const LogItemStatusModal: React.FC<LogItemStatusModalProps> = ({
   };
 
   return (
-    <div className="lost-item-modal fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+    <div className="lost-item-modal log-lost-item-modal fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in overflow-y-auto">
       <div className="lost-item-modal-panel relative w-full max-w-2xl rounded-3xl p-5 sm:p-7 shadow-2xl text-stone-100 my-auto max-h-[92vh] flex flex-col glass-panel">
         {/* Header */}
         <div className="flex items-center justify-between pb-3.5 border-b border-orange-500/20 shrink-0">
