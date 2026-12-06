@@ -436,7 +436,7 @@ export const ReceiptsView: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
         title="Delete receipt?"
-        message="This receipt and its linked POS sales transactions will be moved to exBIN."
+        message="This receipt and its linked POS sales transactions will be removed from the active database records and moved to exBIN."
         itemName={deleteTarget?.orderNumber}
         itemDetails={
           deleteTarget
