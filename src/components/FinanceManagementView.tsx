@@ -1671,7 +1671,7 @@ export const FinanceManagementView: React.FC = () => {
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="sticky top-0 z-10 bg-stone-900 border-b border-orange-500/20 shadow-sm backdrop-blur-md">
                       <tr className="text-stone-400 uppercase text-[11px]">
-                        <th className="py-3 px-3">Date (Current→Past)</th>
+                        <th className="py-3 px-3">Date</th>
                         <th className="py-3 px-3">Flow Type</th>
                         <th className="py-3 px-3">Account / Category</th>
                         <th className="py-3 px-3">Description</th>
