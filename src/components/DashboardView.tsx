@@ -15,7 +15,6 @@ import {
   Clock3,
   CalendarDays,
   ReceiptText,
-  Boxes,
   Trophy,
 } from 'lucide-react';
 import type { ActiveTab } from './Navbar';
@@ -1493,10 +1492,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                                     loading="lazy"
                                   />
                                 ) : (
-                                  <div className="flex flex-col items-center gap-0.5 text-stone-500">
-                                    <Boxes className="h-4 w-4" aria-hidden="true" />
-                                    <span className="text-[8px]">No Pic</span>
-                                  </div>
+                                  <span className="px-1 text-center text-[9px] font-medium text-stone-500">
+                                    No Pic
+                                  </span>
                                 )}
                               </div>
                             </td>
