@@ -701,7 +701,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
           {dateFilter === 'custom' && (
             <div className="flex items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
-              <Calendar className="w-3.5 h-3.5 text-orange-400" />
               <input
                 type="date"
                 value={customStart}
