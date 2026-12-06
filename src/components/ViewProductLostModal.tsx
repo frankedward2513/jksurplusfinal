@@ -215,10 +215,10 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-fade-in overflow-y-auto">
-      <div className="relative w-full max-w-4xl rounded-3xl p-5 sm:p-7 shadow-2xl text-stone-100 my-auto max-h-[92vh] flex flex-col glass-panel">
+    <div className="lost-item-modal view-lost-items-modal fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+      <div className="lost-item-modal-panel relative w-full max-w-4xl rounded-3xl p-5 sm:p-7 shadow-2xl text-stone-100 my-auto max-h-[92vh] flex flex-col glass-panel">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-stone-800 gap-3">
+        <div className="flex items-center justify-between pb-4 border-b border-orange-500/20 gap-3">
           <div className="flex items-center gap-3">
             <span className="p-2.5 rounded-2xl bg-orange-500/10 text-orange-400 border border-orange-500/20">
               <ShieldAlert className="w-6 h-6" />
@@ -241,7 +241,7 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
                   onClose();
                   onOpenLogLostModal();
                 }}
-                className="hidden sm:flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 text-xs font-semibold border border-orange-500/30 transition"
+                className="lost-item-modal-log-new hidden sm:flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 text-xs font-semibold border border-orange-500/30 transition"
               >
                 <Plus className="w-3.5 h-3.5 text-orange-400" />
                 <span>+ Log New Lost</span>
@@ -249,7 +249,9 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
             )}
             <button
               onClick={onClose}
-              className="p-2 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 transition"
+              type="button"
+              aria-label="Close View Lost Items"
+              className="lost-item-modal-close p-2 rounded-xl border border-transparent text-stone-400 hover:text-white hover:bg-orange-500/10 transition"
               title="Close"
             >
               <X className="w-5 h-5" />
@@ -405,11 +407,10 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenUpdate(log)}
-                          className="py-1.5 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-bold transition flex items-center gap-1.5 shadow-sm shadow-emerald-500/10 cursor-pointer active:scale-95"
+                          className="lost-item-found-action py-1.5 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-bold transition flex items-center shadow-sm shadow-emerald-500/10 cursor-pointer active:scale-95"
                           title="Restock to inventory and remove from lost list"
                         >
-                          <CheckCircle className="w-3.5 h-3.5" />
-                          <span>Update if Found</span>
+                          <span>Found</span>
                         </button>
 
                         <button
@@ -432,7 +433,7 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
         {/* Sub-modal: Update If Found Dialog */}
         {selectedLogForUpdate && (
           <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-            <div className="relative w-full max-w-xl rounded-3xl border border-orange-500/30 bg-stone-900/95 p-5 sm:p-6 shadow-2xl text-stone-100">
+            <div className="lost-item-modal-panel relative w-full max-w-xl rounded-3xl border border-orange-500/30 bg-stone-900/95 p-5 sm:p-6 shadow-2xl text-stone-100">
               <div className="mb-4 flex items-start justify-between gap-3 border-b border-orange-500/20 pb-4">
                 <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-orange-500/30 bg-orange-500/10 text-orange-400">
@@ -448,7 +449,8 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedLogForUpdate(null)}
-                  className="p-2 text-stone-400 hover:text-white rounded-xl hover:bg-orange-500/10 transition"
+                  aria-label="Close item found resolution"
+                  className="lost-item-modal-close p-2 rounded-xl border border-transparent text-stone-400 hover:text-white hover:bg-orange-500/10 transition"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -544,7 +546,7 @@ export const ViewProductLostModal: React.FC<ViewProductLostModalProps> = ({
                     <button
                       type="submit"
                       disabled={isUpdating}
-                      className="rounded-xl bg-gradient-to-r from-orange-600 to-amber-700 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-orange-600/20 transition hover:from-orange-500 hover:to-amber-600 disabled:opacity-60"
+                      className="lost-item-modal-confirm rounded-xl bg-gradient-to-r from-orange-600 to-amber-700 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-orange-600/20 transition hover:from-orange-500 hover:to-amber-600 disabled:opacity-60"
                     >
                       {isUpdating ? (
                         <span>Saving...</span>

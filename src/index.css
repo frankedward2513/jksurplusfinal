@@ -123,14 +123,34 @@
 }
 
 .light .lost-item-modal-close {
-  background-color: #fff7ed;
-  border-color: rgba(234, 88, 12, 0.25);
-  color: #57534e;
+  background-color: #ea580c;
+  border-color: #ea580c;
+  color: #fff;
 }
 
 .light .lost-item-modal-close:hover {
+  background-color: #c2410c;
+  border-color: #c2410c;
+  color: #fff;
+}
+
+.light .lost-item-modal-confirm {
+  background: #ea580c !important;
+  color: #fff !important;
+}
+
+.light .lost-item-modal-confirm:hover:not(:disabled) {
+  background: #c2410c !important;
+  color: #fff !important;
+}
+
+.light .lost-item-modal-log-new {
+  color: #f97316;
+}
+
+.light .lost-item-modal-log-new:hover {
   background-color: #ffedd5;
-  color: #9a3412;
+  color: #c2410c;
 }
 
 .light .lost-item-product-option {
@@ -195,6 +215,10 @@
   color: #292524 !important;
 }
 
+.light button.inventory-log-lost-action[class] {
+  color: #f97316 !important;
+}
+
 .light [class*="bg-gradient-to-"] [class*="text-white"],
 .light [class*="bg-orange-"] [class*="text-white"],
 .light [class*="bg-amber-"] [class*="text-white"],
@@ -218,6 +242,36 @@
 .light button[class*="bg-emerald-"] [class*="text-white"],
 .light button[class*="bg-red-"] [class*="text-white"] {
   color: #fff !important;
+}
+
+.light .view-lost-items-modal [class*="text-white"] {
+  color: #292524 !important;
+}
+
+.light .view-lost-items-modal .lost-item-modal-close {
+  background-color: #fff7ed;
+  border-color: rgba(234, 88, 12, 0.25);
+  color: #9a3412;
+}
+
+.light .view-lost-items-modal .lost-item-modal-close:hover {
+  background-color: #ffedd5;
+  color: #7c2d12;
+}
+
+.light .view-lost-items-modal .lost-item-modal-confirm {
+  background: #ffedd5 !important;
+  border: 1px solid rgba(234, 88, 12, 0.4);
+  color: #9a3412 !important;
+}
+
+.light .view-lost-items-modal .lost-item-modal-confirm:hover:not(:disabled) {
+  background: #fed7aa !important;
+  color: #7c2d12 !important;
+}
+
+.light .view-lost-items-modal .lost-item-found-action {
+  color: #059669 !important;
 }
 
 .light input:not([type="checkbox"]):not([type="radio"]),

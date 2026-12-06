@@ -375,7 +375,7 @@ export const LogItemStatusModal: React.FC<LogItemStatusModalProps> = ({
           <button
             type="submit"
             disabled={!selectedProductId || isSubmitting}
-            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-700 hover:from-orange-500 hover:to-amber-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-orange-600/30 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-3"
+            className="lost-item-modal-confirm w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-700 hover:from-orange-500 hover:to-amber-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-orange-600/30 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-3"
           >
             <HelpCircle className="w-4 h-4" />
             <span>Confirm & Log Lost Item</span>

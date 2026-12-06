@@ -2044,7 +2044,7 @@ export const InventoryManagementView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsLogModalOpen(true)}
-                  className="py-2.5 px-3.5 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 border border-orange-500/30 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-sm shrink-0"
+                  className="inventory-log-lost-action py-2.5 px-3.5 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 border border-orange-500/30 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-sm shrink-0"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
                   <span>Log Lost Item</span>
