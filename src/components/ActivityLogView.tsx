@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Calendar, ClipboardList, Filter, LoaderCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, ClipboardList, Filter, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { supabase } from '../lib/supabase';
 import { PAGE_SIZE, Pagination } from './Pagination';
@@ -177,7 +177,6 @@ export const ActivityLogView: React.FC = () => {
             </div>
             {dateFilter === 'custom' && (
               <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-orange-500/30 bg-stone-950/80 p-1.5 text-xs">
-                <Calendar className="h-3.5 w-3.5 text-orange-400" />
                 <input
                   type="date"
                   aria-label="Start date"

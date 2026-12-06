@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Filter, ReceiptText, Trash2 } from 'lucide-react';
+import { Filter, ReceiptText, Trash2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Order } from '../types';
 import { addMissingPosInflows, isDateWithinFilter } from '../utils/financialInflow';
@@ -239,7 +239,6 @@ export const ReceiptsView: React.FC = () => {
 
             {dateFilter === 'custom' && (
               <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-orange-500/30 bg-stone-950/80 p-1.5 text-xs">
-                <Calendar className="h-3.5 w-3.5 text-orange-400" />
                 <input
                   type="date"
                   aria-label="Start date"
