@@ -55,11 +55,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     expenses,
     expenseAccounts,
     transactions,
+    bales,
     products,
     categories,
     isCategoriesLoaded,
     isProductsLoaded,
     isOrdersLoaded,
+    isBalesLoaded,
+    hasBalesLoadError,
     hasSalesDataLoadError,
   } = useStore();
 
@@ -149,6 +152,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       inflows: matchedInflows,
     };
   }, [orders, expenses, transactions, allInflowTransactions, dateFilter, customStart, customEnd]);
+  const filteredBalePurchaseTotal = useMemo(
+    () =>
+      bales
+        .filter((bale) => isDateWithinFilter(bale.createdAt, dateFilter, customStart, customEnd))
+        .reduce((total, bale) => total + Math.max(0, Number(bale.totalPurchasePrice) || 0), 0),
+    [bales, dateFilter, customStart, customEnd],
+  );
 
   const bestSellingCategories = useMemo(() => {
     const categoryNames = new Map<string, string>();
@@ -252,7 +262,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       .reduce((sum, t) => sum + (t.outflow || 0), 0);
 
     const totalExpensesFromList = filteredData.expenses.reduce((sum, e) => sum + e.amount, 0);
-    const totalExpenses = transactions.length > 0 ? totalExpensesFromTx : totalExpensesFromList;
+    const recordedExpenses = transactions.length > 0 ? totalExpensesFromTx : totalExpensesFromList;
+    const totalExpenses = recordedExpenses + filteredBalePurchaseTotal;
 
     // 3. Gross Profit (Sales - Cost of Goods Sold)
     let cogs = 0;
@@ -282,7 +293,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       netProfit,
       remainingAssets,
     };
-  }, [filteredData, products, orders, customers]);
+  }, [filteredData, products, orders, customers, transactions.length, filteredBalePurchaseTotal]);
+  const isBaleExpensesReady = isBalesLoaded && !hasBalesLoadError;
+  const baleExpensesStatus = hasBalesLoadError ? 'Unavailable' : !isBalesLoaded ? 'Loading...' : undefined;
 
   // Monthly performance breakdown data
   const monthlyBreakdown = useMemo(() => {
@@ -300,6 +313,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         monthMap[key] = { monthKey: key, label, inflow: 0, outflow: 0 };
       }
       monthMap[key].outflow += Number(tx.outflow) || 0;
+    });
+
+    bales.forEach((bale) => {
+      const dateKey = getLocalDateKey(bale.createdAt);
+      if (!dateKey) return;
+      const key = dateKey.slice(0, 7);
+      const [year, month] = key.split('-').map(Number);
+      const label = new Date(year, month - 1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+
+      if (!monthMap[key]) {
+        monthMap[key] = { monthKey: key, label, inflow: 0, outflow: 0 };
+      }
+      monthMap[key].outflow += Math.max(0, Number(bale.totalPurchasePrice) || 0);
     });
 
     salesInflows.forEach((sale) => {
@@ -322,7 +348,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         margin: margin.toFixed(1),
       };
     });
-  }, [transactions, salesInflows]);
+  }, [transactions, salesInflows, bales]);
   const filteredMonthlyBreakdown = useMemo(
     () =>
       monthlyBreakdown.filter((row) =>
@@ -702,8 +728,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <TrendingDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-black text-rose-400 truncate">₱{kpis.totalExpenses.toLocaleString()}</div>
-          <p className="text-[10px] sm:text-[11px] text-stone-400 mt-1 truncate">Operational costs</p>
+          <div className="text-xl sm:text-2xl font-black text-rose-400 truncate">
+            {baleExpensesStatus ?? `₱${kpis.totalExpenses.toLocaleString()}`}
+          </div>
+          <p className="text-[10px] sm:text-[11px] text-stone-400 mt-1 truncate">
+            {hasBalesLoadError
+              ? 'Bale purchase data unavailable'
+              : !isBalesLoaded
+                ? 'Loading bale purchase data...'
+                : 'Includes Bale Purchase'}
+          </p>
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-red-600 opacity-60" />
         </div>
 
@@ -730,10 +764,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </div>
           <div
             className={`text-xl sm:text-2xl font-black truncate ${
-              kpis.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
+              !isBaleExpensesReady
+                ? 'text-stone-400'
+                : kpis.netProfit >= 0
+                  ? 'text-emerald-400'
+                  : 'text-red-400'
             }`}
           >
-            ₱{kpis.netProfit.toLocaleString()}
+            {baleExpensesStatus ?? `₱${kpis.netProfit.toLocaleString()}`}
           </div>
           <p className="text-[10px] sm:text-[11px] text-stone-400 mt-1 truncate">Net balance</p>
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-500 to-blue-500 opacity-60" />
@@ -1023,22 +1061,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       <section aria-label="Additional business insights" className="space-y-5">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           <div className="p-5 sm:p-6 rounded-2xl glass-panel space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-orange-500/20 pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Trophy className="h-5 w-5 text-emerald-400" />
+            <div className="flex items-center justify-between gap-3 border-b border-orange-500/20 pb-3">
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-2 text-lg font-bold leading-tight text-white">
+                  <Trophy className="h-5 w-5 shrink-0 text-emerald-400" />
                   Best-selling categories
                 </h2>
-                <p className="mt-1 text-xs text-stone-400">
-                  Total sales uses the same calculation as the Dashboard sales total.
-                </p>
               </div>
               {isBestSellingCategoriesLoaded && !hasSalesDataLoadError && (
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 font-semibold text-emerald-300">
+                <div className="flex shrink-0 flex-col items-end gap-1.5 text-[10px] sm:text-xs">
+                  <span className="whitespace-nowrap rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 font-semibold text-emerald-300">
                     {totalCategoryUnitsSold.toLocaleString()} units
                   </span>
-                  <span className="rounded-lg border border-orange-500/20 bg-orange-500/10 px-2.5 py-1.5 font-semibold text-orange-300">
+                  <span className="whitespace-nowrap rounded-lg border border-orange-500/20 bg-orange-500/10 px-2.5 py-1.5 font-semibold text-orange-300">
                     Total sales: ₱{kpis.totalSales.toLocaleString(undefined, {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
