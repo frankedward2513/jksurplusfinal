@@ -71,7 +71,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const [customStart, setCustomStart] = useState<string>('');
   const [customEnd, setCustomEnd] = useState<string>('');
   const [monthlyBreakdownMonth, setMonthlyBreakdownMonth] = useState('');
-  const [monthlyBreakdownYear, setMonthlyBreakdownYear] = useState('');
   const [bestSellingMonth, setBestSellingMonth] = useState('');
   const [bestSellingYear, setBestSellingYear] = useState('');
   const [topCustomersMonth, setTopCustomersMonth] = useState(() => {
@@ -159,6 +158,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   }, [orders, expenses, transactions, allInflowTransactions, dateFilter, customStart, customEnd]);
   const bestSellingYears = useMemo(() => {
     const years = new Set<string>();
+    if (/^\d{4}$/.test(bestSellingYear)) years.add(bestSellingYear);
     orders.forEach((order) => {
       const dateKey = getLocalDateKey(order.createdAt);
       if (dateKey) years.add(dateKey.slice(0, 4));
@@ -167,8 +167,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       const dateKey = getLocalDateKey(transaction.date || transaction.createdAt);
       if (dateKey) years.add(dateKey.slice(0, 4));
     });
+    transactions.forEach((transaction) => {
+      const dateKey = getLocalDateKey(transaction.date || transaction.createdAt);
+      if (dateKey) years.add(dateKey.slice(0, 4));
+    });
+    bales.forEach((bale) => {
+      const dateKey = getLocalDateKey(bale.createdAt);
+      if (dateKey) years.add(dateKey.slice(0, 4));
+    });
     return [...years].sort((a, b) => b.localeCompare(a));
-  }, [orders, allInflowTransactions]);
+  }, [orders, allInflowTransactions, transactions, bales, bestSellingYear]);
   const filteredBalePurchaseTotal = useMemo(
     () =>
       bales
@@ -421,9 +429,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const filteredMonthlyBreakdown = useMemo(
     () =>
       monthlyBreakdown.filter((row) =>
-        matchesMonthYearFilter(row.monthKey, monthlyBreakdownMonth, monthlyBreakdownYear),
+        matchesMonthYearFilter(row.monthKey, monthlyBreakdownMonth, bestSellingYear),
       ),
-    [monthlyBreakdown, monthlyBreakdownMonth, monthlyBreakdownYear],
+    [monthlyBreakdown, monthlyBreakdownMonth, bestSellingYear],
   );
 
   const topCustomers = useMemo(() => {
@@ -1051,8 +1059,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               max="9999"
               step="1"
               placeholder="Any"
-              value={monthlyBreakdownYear}
-              onChange={(event) => setMonthlyBreakdownYear(event.target.value)}
+              value={bestSellingYear}
+              onChange={(event) => setBestSellingYear(event.target.value)}
               className="w-24 rounded-xl border border-orange-500/30 bg-stone-900 px-3 py-2 text-white"
             />
             <span className="text-xs px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 font-mono">
