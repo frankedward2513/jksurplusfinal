@@ -231,7 +231,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   }, [filteredData.orders, categories, products]);
   const isBestSellingCategoriesLoaded = isCategoriesLoaded && isProductsLoaded && isOrdersLoaded;
   const totalCategoryUnitsSold = bestSellingCategories.reduce((sum, category) => sum + category.unitsSold, 0);
-  const totalCategorySalesAmount = bestSellingCategories.reduce((sum, category) => sum + category.salesAmount, 0);
 
   const salesInflows = useMemo(() => {
     return allInflowTransactions.map((transaction) => ({
@@ -1030,7 +1029,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   <Trophy className="h-5 w-5 text-emerald-400" />
                   Best-selling categories
                 </h2>
-                <p className="mt-1 text-xs text-stone-400">Sales totals follow the dashboard date filter.</p>
+                <p className="mt-1 text-xs text-stone-400">
+                  Total sales uses the same calculation as the Dashboard sales total.
+                </p>
               </div>
               {isBestSellingCategoriesLoaded && !hasSalesDataLoadError && (
                 <div className="flex flex-wrap gap-2 text-xs">
@@ -1038,7 +1039,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     {totalCategoryUnitsSold.toLocaleString()} units
                   </span>
                   <span className="rounded-lg border border-orange-500/20 bg-orange-500/10 px-2.5 py-1.5 font-semibold text-orange-300">
-                    ₱{totalCategorySalesAmount.toLocaleString(undefined, {
+                    Total sales: ₱{kpis.totalSales.toLocaleString(undefined, {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
                     })}
