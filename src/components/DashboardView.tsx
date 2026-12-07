@@ -44,6 +44,19 @@ const matchesMonthYearFilter = (dateKey: string, month: string, year: string) =>
     (!month || dateKey.slice(5, 7) === month.padStart(2, '0'));
 };
 
+const isValidDateKey = (dateKey: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const date = new Date(`${dateKey}T00:00:00`);
+  return !Number.isNaN(date.getTime()) &&
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day;
+};
+
+const formatDateInputValue = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab) => void;
 }
@@ -84,6 +97,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const chartWrapperRef = useRef<HTMLDivElement>(null);
   const chartScrollRef = useRef<HTMLDivElement>(null);
   const [chartContainerWidth, setChartContainerWidth] = useState(850);
+  const [chartStartDate, setChartStartDate] = useState('');
+  const [chartEndDate, setChartEndDate] = useState('');
+  const [chartDateFilter, setChartDateFilter] = useState<DateFilterPreset>('all');
+  const [showGraphDateFilters, setShowGraphDateFilters] = useState(false);
   const [visibleFinancialSeries, setVisibleFinancialSeries] = useState<'both' | 'inflow' | 'outflow'>('both');
   const [hoveredChartPoint, setHoveredChartPoint] = useState<{
     dateStr: string;
@@ -586,6 +603,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   // Graph points generation for the Line Graph (Sales Inflow vs Expense Outflow)
   const lineGraphData = useMemo(() => {
     const points: { label: string; dateStr: string; inflow: number; outflow: number }[] = [];
+    if (
+      (chartStartDate && !isValidDateKey(chartStartDate)) ||
+      (chartEndDate && !isValidDateKey(chartEndDate)) ||
+      (chartStartDate && chartEndDate && chartStartDate > chartEndDate)
+    ) {
+      return points;
+    }
+
     const now = new Date();
     const todayKey = getLocalDateKey(
       `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
@@ -598,12 +623,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
     const inflowsByDate: Record<string, number> = {};
     const outflowsByDate: Record<string, number> = {};
-    let startDateKey = recentStartKey;
+    let startDateKey = chartStartDate || recentStartKey;
 
     salesInflows.forEach((sale) => {
       const dateKey = getLocalDateKey(sale.date);
       if (!dateKey || dateKey > todayKey) return;
-      startDateKey = dateKey < startDateKey ? dateKey : startDateKey;
+      if (!chartStartDate) startDateKey = dateKey < startDateKey ? dateKey : startDateKey;
       inflowsByDate[dateKey] = (inflowsByDate[dateKey] || 0) + sale.amount;
     });
 
@@ -611,18 +636,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       if (transaction.flowType !== 'outflow') return;
       const dateKey = getLocalDateKey(transaction.date || transaction.createdAt);
       if (!dateKey || dateKey > todayKey) return;
-      startDateKey = dateKey < startDateKey ? dateKey : startDateKey;
+      if (!chartStartDate) startDateKey = dateKey < startDateKey ? dateKey : startDateKey;
       outflowsByDate[dateKey] =
         (outflowsByDate[dateKey] || 0) + (Number(transaction.outflow) || 0);
     });
 
     const [startYear, startMonth, startDay] = startDateKey.split('-').map(Number);
     const startDate = new Date(startYear, startMonth - 1, startDay);
-    for (const d = startDate; d <= now; d.setDate(d.getDate() + 1)) {
+    const endDateKey = chartEndDate && chartEndDate < todayKey ? chartEndDate : todayKey;
+    const [endYear, endMonth, endDay] = endDateKey.split('-').map(Number);
+    const endDate = new Date(endYear, endMonth - 1, endDay);
+    for (const d = startDate; d <= endDate; d.setDate(d.getDate() + 1)) {
       const dateStr = getLocalDateKey(
         `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
       );
       if (!dateStr) continue;
+      if (chartEndDate && dateStr > chartEndDate) continue;
       const label = d.toLocaleDateString('default', { month: 'short', day: 'numeric' });
 
       points.push({
@@ -634,7 +663,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     }
 
     return points;
-  }, [transactions, orders, salesInflows]);
+  }, [transactions, orders, salesInflows, chartStartDate, chartEndDate]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -662,7 +691,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     76,
     Math.floor((availablePlotWidth - padding.left - padding.right) / 9),
   );
-  const chartWidth = padding.left + padding.right + (lineGraphData.length - 1) * pointGap;
+  const chartWidth = padding.left + padding.right + Math.max(0, lineGraphData.length - 1) * pointGap;
   const graphH = chartHeight - padding.top - padding.bottom;
 
   const getX = (idx: number) => padding.left + idx * pointGap;
@@ -674,6 +703,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const outflowPoints = visibleFinancialSeries !== 'inflow'
     ? lineGraphData.map((p, i) => `${getX(i)},${getY(p.outflow)}`).join(' ')
     : '';
+  const hasInvalidChartDateRange = Boolean(
+    (chartStartDate && !isValidDateKey(chartStartDate)) ||
+    (chartEndDate && !isValidDateKey(chartEndDate)) ||
+    (chartStartDate && chartEndDate && chartStartDate > chartEndDate),
+  );
+  const setChartDatePreset = (filter: DateFilterPreset) => {
+    setChartDateFilter(filter);
+    if (filter === 'custom') return;
+    if (filter === 'all') {
+      setChartStartDate('');
+      setChartEndDate('');
+      return;
+    }
+
+    const now = new Date();
+    const today = formatDateInputValue(now);
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (filter === 'last7') start.setDate(start.getDate() - 6);
+    if (filter === 'this_month') start.setDate(1);
+
+    setChartStartDate(formatDateInputValue(start));
+    setChartEndDate(today);
+  };
 
   return (
     <div className="space-y-8 animate-fade-in pb-12">
@@ -873,45 +925,133 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <button
-              type="button"
-              aria-pressed={visibleFinancialSeries !== 'outflow'}
-              onClick={() => setVisibleFinancialSeries('inflow')}
-              className={`series-toggle series-toggle-emerald flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
-                visibleFinancialSeries !== 'outflow'
-                  ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
-                  : 'border-emerald-500 bg-transparent text-emerald-400'
-              }`}
+          <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-semibold">
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Toggle custom graph date range"
+                aria-controls="dashboard-chart-date-filters"
+                aria-expanded={showGraphDateFilters}
+                onClick={() => setShowGraphDateFilters((isOpen) => !isOpen)}
+                className={`rounded-lg border p-2 transition ${
+                  showGraphDateFilters || chartStartDate || chartEndDate
+                    ? 'border-orange-500/50 bg-orange-500/10 text-orange-300'
+                    : 'border-stone-700 text-stone-400 hover:border-orange-500/40 hover:text-orange-300'
+                }`}
+                title="Select graph date range"
+              >
+                <Calendar className="h-4 w-4" />
+              </button>
+              {showGraphDateFilters && (
+                <div
+                  id="dashboard-chart-date-filters"
+                  className="dashboard-chart-date-popover absolute right-full top-0 z-30 mr-0 w-40 max-w-[calc(100vw-2rem)] rounded-xl border border-orange-500/20 bg-stone-950 p-3 shadow-xl sm:mr-2 sm:w-[27rem]"
+                >
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-950/70 border border-orange-500/20 text-xs overflow-x-auto max-w-full">
+                    <Filter className="w-3.5 h-3.5 text-orange-400 ml-1.5 shrink-0" />
+                    <button
+                      type="button"
+                      onClick={() => setChartDatePreset('all')}
+                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                        chartDateFilter === 'all' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      All time
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChartDatePreset('today')}
+                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                        chartDateFilter === 'today' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChartDatePreset('last7')}
+                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                        chartDateFilter === 'last7' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      Last 7d
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChartDatePreset('this_month')}
+                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                        chartDateFilter === 'this_month' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      This month
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChartDatePreset('custom')}
+                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                        chartDateFilter === 'custom' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      Custom
+                    </button>
+                  </div>
+
+                  {chartDateFilter === 'custom' && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
+                      <input
+                        id="dashboard-chart-start-date"
+                        type="date"
+                        aria-label="Graph start date"
+                        value={chartStartDate}
+                        onChange={(event) => setChartStartDate(event.target.value)}
+                        className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                      />
+                      <span className="shrink-0 text-stone-500">to</span>
+                      <input
+                        id="dashboard-chart-end-date"
+                        type="date"
+                        aria-label="Graph end date"
+                        value={chartEndDate}
+                        onChange={(event) => setChartEndDate(event.target.value)}
+                        className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setChartDatePreset('all')}
+                        disabled={!chartStartDate && !chartEndDate}
+                        className="dashboard-chart-date-clear shrink-0 rounded-lg border border-orange-500/30 px-2 py-1 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                  {chartDateFilter === 'custom' && hasInvalidChartDateRange && (
+                    <p className="mt-2 text-xs text-rose-400" role="alert">
+                      Enter valid dates as YYYY-MM-DD and keep the start date on or before the end date.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+            <label htmlFor="dashboard-chart-series" className="sr-only">
+              Graph series
+            </label>
+            <select
+              id="dashboard-chart-series"
+              aria-label="Graph series"
+              value={visibleFinancialSeries}
+              onChange={(event) => {
+                const series = event.target.value;
+                if (series === 'both' || series === 'inflow' || series === 'outflow') {
+                  setVisibleFinancialSeries(series);
+                }
+              }}
+              className="glass-input rounded-lg px-3 py-2 text-xs font-semibold"
             >
-              <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleFinancialSeries !== 'outflow' ? 'bg-white' : 'bg-emerald-500'}`} />
-              Sales Inflow
-            </button>
-            <button
-              type="button"
-              aria-pressed={visibleFinancialSeries !== 'inflow'}
-              onClick={() => setVisibleFinancialSeries('outflow')}
-              className={`series-toggle series-toggle-rose flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
-                visibleFinancialSeries !== 'inflow'
-                  ? 'border-rose-600 bg-rose-600 text-white shadow-sm shadow-rose-500/30'
-                  : 'border-rose-500 bg-transparent text-rose-400'
-              }`}
-            >
-              <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleFinancialSeries !== 'inflow' ? 'bg-white' : 'bg-rose-500'}`} />
-              Expense Outflow
-            </button>
-            <button
-              type="button"
-              aria-pressed={visibleFinancialSeries === 'both'}
-              onClick={() => setVisibleFinancialSeries('both')}
-              className={`series-toggle series-toggle-blue rounded-lg border px-3 py-2 transition ${
-                visibleFinancialSeries === 'both'
-                  ? 'border-blue-400 bg-blue-600 text-white shadow-sm shadow-blue-500/30'
-                  : 'border-blue-500 bg-transparent text-blue-400'
-              }`}
-            >
-              Both
-            </button>
+              <option value="both">Both</option>
+              <option value="inflow">Sales Inflow</option>
+              <option value="outflow">Expense Outflow</option>
+            </select>
           </div>
         </div>
 
@@ -934,7 +1074,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               aria-label="Sales and expense history chart"
               className="flex-1 min-w-0 overflow-x-auto scrollbar-thin scrollbar-thumb-orange-500/40 hover:scrollbar-thumb-orange-500 scrollbar-track-stone-900 pb-3 pt-2"
             >
-              <div style={{ width: `${chartWidth}px` }}>
+              {lineGraphData.length === 0 ? (
+                <p className="px-4 py-16 text-center text-sm text-stone-400">
+                  No graph data is available for this date range.
+                </p>
+              ) : (
+                <div style={{ width: `${chartWidth}px` }}>
                 <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} className="w-full h-auto overflow-visible select-none">
                   {[0, 0.25, 0.5, 0.75, 1].map((pct, idx) => {
                     const y = padding.top + graphH * (1 - pct);
@@ -1070,7 +1215,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     );
                   })}
                 </svg>
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

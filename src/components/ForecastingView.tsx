@@ -1,12 +1,39 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import {
+  Calendar,
+  Filter,
   Lightbulb,
   Loader2,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { readAiApiResponse } from '../utils/readAiApiResponse';
+
+type DateFilterPreset = 'all' | 'today' | 'last7' | 'this_month' | 'custom';
+
+const formatDateInputValue = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+function isValidDateKey(dateKey: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const date = new Date(`${dateKey}T00:00:00`);
+  return !Number.isNaN(date.getTime()) &&
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day;
+}
+
+function getForecastPeriodEndDate(dateKey: string, period: 'daily' | 'weekly' | 'monthly'): string | null {
+  if (!isValidDateKey(dateKey)) return null;
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const start = new Date(year, month - 1, day);
+  if (period === 'daily') return dateKey;
+  if (period === 'weekly') start.setDate(start.getDate() + 6);
+  if (period === 'monthly') return formatDateInputValue(new Date(year, month, 0));
+  return formatDateInputValue(start);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -71,6 +98,10 @@ export const ForecastingView: React.FC = () => {
   const [forecastHorizon, setForecastHorizon] = useState(3);
   const [visibleForecastSeries, setVisibleForecastSeries] = useState<'both' | 'actual' | 'predicted'>('both');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [chartDateFilter, setChartDateFilter] = useState<DateFilterPreset>('all');
+  const [chartStartDate, setChartStartDate] = useState('');
+  const [chartEndDate, setChartEndDate] = useState('');
+  const [showChartDateFilters, setShowChartDateFilters] = useState(false);
   const [aiForecastInsight, setAiForecastInsight] = useState<string | null>(null);
   const [aiForecastRecommendation, setAiForecastRecommendation] = useState<string | null>(null);
   const [isAiInsightFallback, setIsAiInsightFallback] = useState(false);
@@ -82,6 +113,23 @@ export const ForecastingView: React.FC = () => {
   const [aiInsightError, setAiInsightError] = useState<string | null>(null);
   const horizonOptions =
     forecastPeriod === 'daily' ? [1, 3, 7] : forecastPeriod === 'weekly' ? [1, 2, 4, 8] : [1, 3, 6, 12];
+  const setChartDatePreset = (filter: DateFilterPreset) => {
+    setChartDateFilter(filter);
+    if (filter === 'custom') return;
+    if (filter === 'all') {
+      setChartStartDate('');
+      setChartEndDate('');
+      return;
+    }
+
+    const now = new Date();
+    const today = formatDateInputValue(now);
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (filter === 'last7') start.setDate(start.getDate() - 6);
+    if (filter === 'this_month') start.setDate(1);
+    setChartStartDate(formatDateInputValue(start));
+    setChartEndDate(today);
+  };
 
   // Scrolling & Responsive width refs
   const chartWrapperRef = useRef<HTMLDivElement>(null);
@@ -255,18 +303,45 @@ export const ForecastingView: React.FC = () => {
     };
   }, [orders, transactions, products, selectedCategory, forecastPeriod, alpha, forecastHorizon]);
 
+  const hasInvalidChartDateRange = Boolean(
+    (chartStartDate && !isValidDateKey(chartStartDate)) ||
+    (chartEndDate && !isValidDateKey(chartEndDate)) ||
+    (chartStartDate && chartEndDate && chartStartDate > chartEndDate),
+  );
+  const chartPoints = useMemo(() => {
+    if (hasInvalidChartDateRange) return [];
+    if (chartDateFilter === 'all') return ewmaData.allPoints;
+
+    return ewmaData.allPoints.filter((point) => {
+      const periodEndDate = getForecastPeriodEndDate(point.dateStr, forecastPeriod);
+      if (!periodEndDate) return false;
+      return (!chartStartDate || periodEndDate >= chartStartDate) &&
+        (!chartEndDate || point.dateStr <= chartEndDate);
+    });
+  }, [
+    ewmaData.allPoints,
+    forecastPeriod,
+    chartDateFilter,
+    chartStartDate,
+    chartEndDate,
+    hasInvalidChartDateRange,
+  ]);
+  const chartHistoryPoints = chartPoints.filter((point) => !point.isForecast);
+  const chartForecastPoints = chartPoints.filter((point) => point.isForecast);
+
   // Auto-scroll to the latest forecast interval.
   useEffect(() => {
+    setHoveredPoint(null);
     const timer = setTimeout(() => {
       if (chartScrollRef.current) {
         chartScrollRef.current.scrollLeft = chartScrollRef.current.scrollWidth;
       }
     }, 60);
     return () => clearTimeout(timer);
-  }, [forecastPeriod, forecastHorizon, selectedCategory, containerWidth]);
+  }, [chartPoints, forecastPeriod, forecastHorizon, selectedCategory, containerWidth]);
 
-  const visibleHistoryCount = Math.min(7, ewmaData.historyPoints.length);
-  const visibleDatesCount = visibleHistoryCount + forecastHorizon;
+  const visibleHistoryCount = Math.min(7, chartHistoryPoints.length);
+  const visibleDatesCount = visibleHistoryCount + chartForecastPoints.length;
   const periodLabel = forecastPeriod === 'daily' ? 'day' : forecastPeriod === 'weekly' ? 'week' : 'month';
   const periodLabelPlural = `${periodLabel}s`;
   const periodUnit = forecastPeriod === 'daily' ? 'd' : forecastPeriod === 'weekly' ? 'w' : 'mo';
@@ -373,7 +448,7 @@ export const ForecastingView: React.FC = () => {
 
   // SVG dimensions for EWMA line graph
   const maxSales = Math.max(
-    ...ewmaData.allPoints.map((p) =>
+    ...chartPoints.map((p) =>
       Math.max(
         visibleForecastSeries !== 'predicted' && !p.isForecast ? p.actual : 0,
         visibleForecastSeries !== 'actual' ? p.predicted : 0,
@@ -394,25 +469,32 @@ export const ForecastingView: React.FC = () => {
     Math.floor((availablePlotWidth - pad.left - pad.right) / Math.max(1, visibleDatesCount - 1))
   );
 
-  const totalChartW = pad.left + pad.right + (ewmaData.allPoints.length - 1) * pointGap;
+  const totalChartW = Math.max(
+    availablePlotWidth,
+    pad.left + pad.right + Math.max(0, chartPoints.length - 1) * pointGap,
+  );
 
   const getEwmaX = (idx: number) => pad.left + idx * pointGap;
   const getEwmaY = (val: number) => pad.top + gH - (val / maxSales) * gH;
 
   const actualPointsString = visibleForecastSeries !== 'predicted'
-    ? ewmaData.historyPoints
-      .map((p, i) => `${getEwmaX(i)},${getEwmaY(p.actual)}`)
+    ? chartPoints
+      .map((p, i) => !p.isForecast ? `${getEwmaX(i)},${getEwmaY(p.actual)}` : null)
+      .filter((point): point is string => point !== null)
       .join(' ')
     : '';
 
   const predictedPointsString = visibleForecastSeries !== 'actual'
-    ? ewmaData.allPoints
+    ? chartPoints
       .map((p, i) => `${getEwmaX(i)},${getEwmaY(p.predicted)}`)
       .join(' ')
     : '';
 
-  const lastHistoryIdx = ewmaData.historyPoints.length - 1;
-  const dividerX = getEwmaX(lastHistoryIdx) + pointGap / 2;
+  const lastHistoryIdx = chartPoints.reduce(
+    (lastIndex, point, index) => point.isForecast ? lastIndex : index,
+    -1,
+  );
+  const dividerX = lastHistoryIdx >= 0 ? getEwmaX(lastHistoryIdx) + pointGap / 2 : pad.left;
 
   return (
     <div className="space-y-6 animate-fade-in pb-16">
@@ -512,7 +594,114 @@ export const ForecastingView: React.FC = () => {
                 </h3>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-semibold">
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-label="Toggle forecast graph date range"
+                    aria-controls="forecast-chart-date-filters"
+                    aria-expanded={showChartDateFilters}
+                    onClick={() => setShowChartDateFilters((isOpen) => !isOpen)}
+                    className={`rounded-lg border p-2 transition ${
+                      showChartDateFilters || chartStartDate || chartEndDate
+                        ? 'border-orange-500/50 bg-orange-500/10 text-orange-300'
+                        : 'border-stone-700 text-stone-400 hover:border-orange-500/40 hover:text-orange-300'
+                    }`}
+                    title="Select forecast graph date range"
+                  >
+                    <Calendar className="h-4 w-4" />
+                  </button>
+                  {showChartDateFilters && (
+                    <div
+                      id="forecast-chart-date-filters"
+                      className="dashboard-chart-date-popover absolute right-full top-0 z-30 mr-0 w-40 max-w-[calc(100vw-2rem)] rounded-xl border border-orange-500/20 bg-stone-950 p-3 shadow-xl sm:mr-2 sm:w-[27rem]"
+                    >
+                      <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-950/70 border border-orange-500/20 text-xs overflow-x-auto max-w-full">
+                        <Filter className="w-3.5 h-3.5 text-orange-400 ml-1.5 shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() => setChartDatePreset('all')}
+                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                            chartDateFilter === 'all' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          All time
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChartDatePreset('today')}
+                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                            chartDateFilter === 'today' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          Today
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChartDatePreset('last7')}
+                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                            chartDateFilter === 'last7' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          Last 7d
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChartDatePreset('this_month')}
+                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                            chartDateFilter === 'this_month' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          This month
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChartDatePreset('custom')}
+                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                            chartDateFilter === 'custom' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          Custom
+                        </button>
+                      </div>
+
+                      {chartDateFilter === 'custom' && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
+                          <input
+                            id="forecast-chart-start-date"
+                            type="date"
+                            aria-label="Forecast graph start date"
+                            value={chartStartDate}
+                            onChange={(event) => setChartStartDate(event.target.value)}
+                            className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                          />
+                          <span className="shrink-0 text-stone-500">to</span>
+                          <input
+                            id="forecast-chart-end-date"
+                            type="date"
+                            aria-label="Forecast graph end date"
+                            value={chartEndDate}
+                            onChange={(event) => setChartEndDate(event.target.value)}
+                            className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setChartDatePreset('all')}
+                            disabled={!chartStartDate && !chartEndDate}
+                            className="dashboard-chart-date-clear shrink-0 rounded-lg border border-orange-500/30 px-2 py-1 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                      {chartDateFilter === 'custom' && hasInvalidChartDateRange && (
+                        <p className="mt-2 text-xs text-rose-400" role="alert">
+                          Start date must be on or before end date.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   aria-pressed={visibleForecastSeries !== 'predicted'}
@@ -596,7 +785,17 @@ export const ForecastingView: React.FC = () => {
                       })}
 
                       {/* Forecast Region Background Shade */}
-                      {ewmaData.forecastPoints.length > 0 && (
+                      {chartPoints.length === 0 && (
+                        <text
+                          x={totalChartW / 2}
+                          y={chartH / 2}
+                          textAnchor="middle"
+                          className="text-xs fill-stone-400"
+                        >
+                          No forecast data in this date range
+                        </text>
+                      )}
+                      {chartForecastPoints.length > 0 && (
                         <>
                           <rect
                             x={dividerX}
@@ -648,7 +847,7 @@ export const ForecastingView: React.FC = () => {
                       )}
 
                       {/* Points */}
-                      {ewmaData.allPoints.map((pt, idx) => {
+                      {chartPoints.map((pt, idx) => {
                         const x = getEwmaX(idx);
                         const yActual = getEwmaY(pt.actual);
                         const yPred = getEwmaY(pt.predicted);

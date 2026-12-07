@@ -277,6 +277,35 @@
   border-color: #2563eb !important;
 }
 
+.light .dashboard-chart-date-popover {
+  background-color: #fff !important;
+  border-color: #fed7aa !important;
+  box-shadow: 0 12px 28px rgba(68, 44, 26, 0.18);
+}
+
+.light input.dashboard-chart-date-input {
+  background-color: transparent !important;
+  border: 0 !important;
+  color: #292524 !important;
+  color-scheme: light;
+}
+
+.light input.dashboard-chart-date-input:focus {
+  box-shadow: 0 1px 0 #ea580c;
+  outline: none;
+}
+
+.light button.dashboard-chart-date-clear {
+  background-color: #fff7ed !important;
+  border-color: #fdba74 !important;
+  color: #000 !important;
+}
+
+.light button.dashboard-chart-date-clear:hover:not(:disabled) {
+  background-color: #ffedd5 !important;
+  color: #000 !important;
+}
+
 .light button.inventory-log-lost-action[class] {
   color: #f97316 !important;
 }
@@ -304,6 +333,11 @@
 .light button[class*="bg-emerald-"] [class*="text-white"],
 .light button[class*="bg-red-"] [class*="text-white"] {
   color: #fff !important;
+}
+
+.light button.dashboard-chart-date-clear,
+.light button.dashboard-chart-date-clear:hover:not(:disabled) {
+  color: #000 !important;
 }
 
 .light .view-lost-items-modal [class*="text-white"] {
