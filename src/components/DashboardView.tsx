@@ -84,12 +84,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const chartWrapperRef = useRef<HTMLDivElement>(null);
   const chartScrollRef = useRef<HTMLDivElement>(null);
   const [chartContainerWidth, setChartContainerWidth] = useState(850);
+  const [visibleFinancialSeries, setVisibleFinancialSeries] = useState<'both' | 'inflow' | 'outflow'>('both');
   const [hoveredChartPoint, setHoveredChartPoint] = useState<{
     dateStr: string;
     label: string;
     inflow: number;
     outflow: number;
     idx: number;
+    series: 'inflow' | 'outflow';
   } | null>(null);
 
   useEffect(() => {
@@ -645,11 +647,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
   // SVG dimensions & scaling
   const maxVal = Math.max(
-    ...lineGraphData.map((p) => Math.max(p.inflow, p.outflow)),
-    1000
+    ...lineGraphData.map((p) =>
+      Math.max(
+        visibleFinancialSeries !== 'outflow' ? p.inflow : 0,
+        visibleFinancialSeries !== 'inflow' ? p.outflow : 0,
+      ),
+    ),
+    1000,
   );
-  const chartHeight = 220;
-  const padding = { top: 20, right: 30, bottom: 40, left: 30 };
+  const chartHeight = 260;
+  const padding = { top: 60, right: 30, bottom: 40, left: 30 };
   const availablePlotWidth = Math.max(340, chartContainerWidth - 68);
   const pointGap = Math.max(
     76,
@@ -661,8 +668,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const getX = (idx: number) => padding.left + idx * pointGap;
   const getY = (val: number) => padding.top + graphH - (val / maxVal) * graphH;
 
-  const inflowPoints = lineGraphData.map((p, i) => `${getX(i)},${getY(p.inflow)}`).join(' ');
-  const outflowPoints = lineGraphData.map((p, i) => `${getX(i)},${getY(p.outflow)}`).join(' ');
+  const inflowPoints = visibleFinancialSeries !== 'outflow'
+    ? lineGraphData.map((p, i) => `${getX(i)},${getY(p.inflow)}`).join(' ')
+    : '';
+  const outflowPoints = visibleFinancialSeries !== 'inflow'
+    ? lineGraphData.map((p, i) => `${getX(i)},${getY(p.outflow)}`).join(' ')
+    : '';
 
   return (
     <div className="space-y-8 animate-fade-in pb-12">
@@ -862,23 +873,52 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </h2>
           </div>
 
-          {/* Requested specific Legend */}
-          <div className="flex items-center gap-5 text-xs font-semibold">
-            <div className="flex items-center gap-2">
-              <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50 inline-block" />
-              <span className="text-emerald-400">Sales Inflow</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-3.5 h-3.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50 inline-block" />
-              <span className="text-rose-400">Expense Outflow</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <button
+              type="button"
+              aria-pressed={visibleFinancialSeries !== 'outflow'}
+              onClick={() => setVisibleFinancialSeries('inflow')}
+              className={`series-toggle series-toggle-emerald flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
+                visibleFinancialSeries !== 'outflow'
+                  ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
+                  : 'border-emerald-500 bg-transparent text-emerald-400'
+              }`}
+            >
+              <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleFinancialSeries !== 'outflow' ? 'bg-white' : 'bg-emerald-500'}`} />
+              Sales Inflow
+            </button>
+            <button
+              type="button"
+              aria-pressed={visibleFinancialSeries !== 'inflow'}
+              onClick={() => setVisibleFinancialSeries('outflow')}
+              className={`series-toggle series-toggle-rose flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
+                visibleFinancialSeries !== 'inflow'
+                  ? 'border-rose-600 bg-rose-600 text-white shadow-sm shadow-rose-500/30'
+                  : 'border-rose-500 bg-transparent text-rose-400'
+              }`}
+            >
+              <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleFinancialSeries !== 'inflow' ? 'bg-white' : 'bg-rose-500'}`} />
+              Expense Outflow
+            </button>
+            <button
+              type="button"
+              aria-pressed={visibleFinancialSeries === 'both'}
+              onClick={() => setVisibleFinancialSeries('both')}
+              className={`series-toggle series-toggle-blue rounded-lg border px-3 py-2 transition ${
+                visibleFinancialSeries === 'both'
+                  ? 'border-blue-400 bg-blue-600 text-white shadow-sm shadow-blue-500/30'
+                  : 'border-blue-500 bg-transparent text-blue-400'
+              }`}
+            >
+              Both
+            </button>
           </div>
         </div>
 
         {/* Pinned Y-Axis + Horizontally Scrollable Plot Area */}
         <div className="relative rounded-2xl bg-stone-950/80 border border-stone-800/80 overflow-hidden">
           <div className="flex items-stretch relative">
-            <div className="w-16 shrink-0 flex flex-col justify-between py-5 text-right pr-2 select-none border-r border-stone-800/80 z-10 bg-stone-950/90 backdrop-blur-sm">
+            <div className="w-16 shrink-0 flex flex-col justify-between pt-[60px] pb-[40px] text-right pr-2 select-none border-r border-stone-800/80 z-10 bg-stone-950/90 backdrop-blur-sm">
               {[1, 0.75, 0.5, 0.25, 0].map((pct, idx) => {
                 const value = Math.round(maxVal * pct);
                 return (
@@ -911,45 +951,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     );
                   })}
 
-                  <polyline
-                    fill="none"
-                    stroke="#10b981"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={inflowPoints}
-                  />
-                  <polyline
-                    fill="none"
-                    stroke="#f43f5e"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={outflowPoints}
-                  />
+                  {visibleFinancialSeries !== 'outflow' && (
+                    <polyline
+                      fill="none"
+                      stroke="#10b981"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={inflowPoints}
+                    />
+                  )}
+                  {visibleFinancialSeries !== 'inflow' && (
+                    <polyline
+                      fill="none"
+                      stroke="#f43f5e"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={outflowPoints}
+                    />
+                  )}
 
                   {lineGraphData.map((d, idx) => {
                     const x = getX(idx);
                     const yInflow = getY(d.inflow);
                     const yOutflow = getY(d.outflow);
-                    const isHovered = hoveredChartPoint?.idx === idx;
+                    const isHoveredPoint = hoveredChartPoint?.idx === idx;
+                    const isInflowHovered = isHoveredPoint && hoveredChartPoint?.series === 'inflow';
+                    const isOutflowHovered = isHoveredPoint && hoveredChartPoint?.series === 'outflow';
+                    const tooltipWidth = 144;
+                    const tooltipX = Math.max(
+                      tooltipWidth / 2 + 4,
+                      Math.min(chartWidth - tooltipWidth / 2 - 4, x),
+                    );
 
                     return (
                       <g
                         key={d.dateStr}
-                        onMouseEnter={() => setHoveredChartPoint({ ...d, idx })}
-                        onMouseLeave={() => setHoveredChartPoint(null)}
-                        className="cursor-pointer"
                       >
-                        <rect
-                          x={x - pointGap / 2}
-                          y={padding.top}
-                          width={pointGap}
-                          height={graphH}
-                          fill="transparent"
-                          pointerEvents="all"
-                        />
-                        {isHovered && (
+                        {isHoveredPoint && (
                           <line
                             x1={x}
                             y1={padding.top}
@@ -959,22 +999,65 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                             strokeDasharray="3 3"
                           />
                         )}
-                        <circle
-                          cx={x}
-                          cy={yInflow}
-                          r={isHovered ? 7 : 5}
-                          fill="#10b981"
-                          stroke="#064e3b"
-                          strokeWidth="2"
-                        />
-                        <circle
-                          cx={x}
-                          cy={yOutflow}
-                          r={isHovered ? 7 : 5}
-                          fill="#f43f5e"
-                          stroke="#881337"
-                          strokeWidth="2"
-                        />
+                        {visibleFinancialSeries !== 'outflow' && (
+                          <circle
+                            cx={x}
+                            cy={yInflow}
+                            r={isInflowHovered ? 7 : 5}
+                            fill="#10b981"
+                            stroke="#064e3b"
+                            strokeWidth="2"
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredChartPoint({ ...d, idx, series: 'inflow' })}
+                            onMouseLeave={() => setHoveredChartPoint(null)}
+                          />
+                        )}
+                        {visibleFinancialSeries !== 'inflow' && (
+                          <circle
+                            cx={x}
+                            cy={yOutflow}
+                            r={isOutflowHovered ? 7 : 5}
+                            fill="#f43f5e"
+                            stroke="#881337"
+                            strokeWidth="2"
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredChartPoint({ ...d, idx, series: 'outflow' })}
+                            onMouseLeave={() => setHoveredChartPoint(null)}
+                          />
+                        )}
+                        {(isInflowHovered || isOutflowHovered) && hoveredChartPoint && (
+                          <g pointerEvents="none">
+                            <rect
+                              x={tooltipX - tooltipWidth / 2}
+                              y={Math.max(4, (isInflowHovered ? yInflow : yOutflow) - 48)}
+                              width={tooltipWidth}
+                              height="40"
+                              rx="8"
+                              fill="#ffffff"
+                              stroke={isInflowHovered ? '#10b981' : '#f43f5e'}
+                            />
+                            <text
+                              x={tooltipX}
+                              y={Math.max(4, (isInflowHovered ? yInflow : yOutflow) - 48) + 15}
+                              textAnchor="middle"
+                              className={`text-[10px] font-semibold ${
+                                isInflowHovered ? 'fill-emerald-700' : 'fill-rose-700'
+                              }`}
+                            >
+                              {isInflowHovered ? 'Sales Inflow' : 'Expense Outflow'}
+                            </text>
+                            <text
+                              x={tooltipX}
+                              y={Math.max(4, (isInflowHovered ? yInflow : yOutflow) - 48) + 31}
+                              textAnchor="middle"
+                              className={`text-[11px] font-mono font-bold ${
+                                isInflowHovered ? 'fill-emerald-700' : 'fill-rose-700'
+                              }`}
+                            >
+                              ₱{(isInflowHovered ? hoveredChartPoint.inflow : hoveredChartPoint.outflow).toLocaleString()}
+                            </text>
+                          </g>
+                        )}
                         <text
                           x={x}
                           y={chartHeight - 12}
@@ -991,28 +1074,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
-        {hoveredChartPoint && (
-          <div className="p-3 rounded-2xl bg-stone-900 border border-orange-500/30 flex flex-wrap items-center justify-between gap-3 text-xs animate-fade-in shadow-lg">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
-              <span className="font-bold text-white text-sm">{hoveredChartPoint.label}</span>
-            </div>
-            <div className="flex items-center gap-4 font-mono">
-              <div>
-                <span className="text-emerald-400 text-[11px] block">Sales Inflow:</span>
-                <span className="font-black text-emerald-300 text-sm">
-                  ₱{hoveredChartPoint.inflow.toLocaleString()}
-                </span>
-              </div>
-              <div>
-                <span className="text-rose-400 text-[11px] block">Expense Outflow:</span>
-                <span className="font-black text-rose-300 text-sm">
-                  ₱{hoveredChartPoint.outflow.toLocaleString()}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Monthly Performance Breakdown Summary Table */}

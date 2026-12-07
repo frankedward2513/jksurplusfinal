@@ -215,6 +215,68 @@
   color: #292524 !important;
 }
 
+.light button.series-toggle[aria-pressed="true"] {
+  color: #fff !important;
+}
+
+.light button.series-toggle[aria-pressed="false"] {
+  background-color: transparent !important;
+}
+
+.light button.series-toggle[aria-pressed="true"] .series-toggle-dot {
+  background-color: #fff !important;
+}
+
+.light button.series-toggle-emerald[aria-pressed="true"] {
+  background-color: #059669 !important;
+  border-color: #059669 !important;
+}
+
+.light button.series-toggle-emerald[aria-pressed="false"] {
+  color: #047857 !important;
+  border-color: #059669 !important;
+}
+
+.light button.series-toggle-rose[aria-pressed="true"] {
+  background-color: #e11d48 !important;
+  border-color: #e11d48 !important;
+}
+
+.light button.series-toggle-rose[aria-pressed="false"] {
+  color: #be123c !important;
+  border-color: #e11d48 !important;
+}
+
+.light button.series-toggle-orange[aria-pressed="true"] {
+  background-color: #ea580c !important;
+  border-color: #ea580c !important;
+}
+
+.light button.series-toggle-orange[aria-pressed="false"] {
+  color: #c2410c !important;
+  border-color: #ea580c !important;
+}
+
+.light button.series-toggle-cyan[aria-pressed="true"] {
+  background-color: #0891b2 !important;
+  border-color: #0891b2 !important;
+}
+
+.light button.series-toggle-cyan[aria-pressed="false"] {
+  color: #0e7490 !important;
+  border-color: #0891b2 !important;
+}
+
+.light button.series-toggle-blue[aria-pressed="true"] {
+  background-color: #2563eb !important;
+  border-color: #2563eb !important;
+}
+
+.light button.series-toggle-blue[aria-pressed="false"] {
+  color: #1d4ed8 !important;
+  border-color: #2563eb !important;
+}
+
 .light button.inventory-log-lost-action[class] {
   color: #f97316 !important;
 }

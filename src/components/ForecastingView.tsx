@@ -69,6 +69,7 @@ export const ForecastingView: React.FC = () => {
   const alpha = 0.3;
   const [forecastPeriod, setForecastPeriod] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [forecastHorizon, setForecastHorizon] = useState(3);
+  const [visibleForecastSeries, setVisibleForecastSeries] = useState<'both' | 'actual' | 'predicted'>('both');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [aiForecastInsight, setAiForecastInsight] = useState<string | null>(null);
   const [aiForecastRecommendation, setAiForecastRecommendation] = useState<string | null>(null);
@@ -95,6 +96,7 @@ export const ForecastingView: React.FC = () => {
     isForecast?: boolean;
     forecastPeriodNumber?: number;
     idx: number;
+    series: 'actual' | 'predicted';
   } | null>(null);
 
   // Measure container width for responsive point spacing
@@ -268,7 +270,6 @@ export const ForecastingView: React.FC = () => {
   const periodLabel = forecastPeriod === 'daily' ? 'day' : forecastPeriod === 'weekly' ? 'week' : 'month';
   const periodLabelPlural = `${periodLabel}s`;
   const periodUnit = forecastPeriod === 'daily' ? 'd' : forecastPeriod === 'weekly' ? 'w' : 'mo';
-  const periodTitle = forecastPeriod === 'daily' ? 'Day' : forecastPeriod === 'weekly' ? 'Week' : 'Month';
   const forecastInsightContext = useMemo(() => {
     const historyWindow = ewmaData.historyPoints.slice(-Math.min(3, ewmaData.historyPoints.length));
     const recentAverage = historyWindow.length
@@ -372,11 +373,16 @@ export const ForecastingView: React.FC = () => {
 
   // SVG dimensions for EWMA line graph
   const maxSales = Math.max(
-    ...ewmaData.allPoints.map((p) => Math.max(p.actual, p.predicted)),
-    1000
+    ...ewmaData.allPoints.map((p) =>
+      Math.max(
+        visibleForecastSeries !== 'predicted' && !p.isForecast ? p.actual : 0,
+        visibleForecastSeries !== 'actual' ? p.predicted : 0,
+      ),
+    ),
+    1000,
   );
   const chartH = 260;
-  const pad = { top: 30, right: 45, bottom: 45, left: 30 };
+  const pad = { top: 55, right: 45, bottom: 45, left: 30 };
   const gH = chartH - pad.top - pad.bottom;
 
   // Available plot width excluding the pinned 68px Y-axis on the left
@@ -393,13 +399,17 @@ export const ForecastingView: React.FC = () => {
   const getEwmaX = (idx: number) => pad.left + idx * pointGap;
   const getEwmaY = (val: number) => pad.top + gH - (val / maxSales) * gH;
 
-  const actualPointsString = ewmaData.historyPoints
-    .map((p, i) => `${getEwmaX(i)},${getEwmaY(p.actual)}`)
-    .join(' ');
+  const actualPointsString = visibleForecastSeries !== 'predicted'
+    ? ewmaData.historyPoints
+      .map((p, i) => `${getEwmaX(i)},${getEwmaY(p.actual)}`)
+      .join(' ')
+    : '';
 
-  const predictedPointsString = ewmaData.allPoints
-    .map((p, i) => `${getEwmaX(i)},${getEwmaY(p.predicted)}`)
-    .join(' ');
+  const predictedPointsString = visibleForecastSeries !== 'actual'
+    ? ewmaData.allPoints
+      .map((p, i) => `${getEwmaX(i)},${getEwmaY(p.predicted)}`)
+      .join(' ')
+    : '';
 
   const lastHistoryIdx = ewmaData.historyPoints.length - 1;
   const dividerX = getEwmaX(lastHistoryIdx) + pointGap / 2;
@@ -502,16 +512,45 @@ export const ForecastingView: React.FC = () => {
                 </h3>
               </div>
 
-              {/* Legend */}
-              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-orange-500 inline-block shadow-sm shadow-orange-500/50" />
-                  <span className="text-orange-400">Actual Historical Sales</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-cyan-400 inline-block shadow-sm shadow-cyan-400/50" />
-                  <span className="text-cyan-400">Predicted Sales</span>
-                </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <button
+                  type="button"
+                  aria-pressed={visibleForecastSeries !== 'predicted'}
+                  onClick={() => setVisibleForecastSeries('actual')}
+                  className={`series-toggle series-toggle-orange flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
+                    visibleForecastSeries !== 'predicted'
+                      ? 'border-orange-600 bg-orange-600 text-white shadow-sm shadow-orange-500/30'
+                      : 'border-orange-500 bg-transparent text-orange-400'
+                  }`}
+                >
+                  <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleForecastSeries !== 'predicted' ? 'bg-white' : 'bg-orange-500'}`} />
+                  Actual Historical Sales
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={visibleForecastSeries !== 'actual'}
+                  onClick={() => setVisibleForecastSeries('predicted')}
+                  className={`series-toggle series-toggle-cyan flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
+                    visibleForecastSeries !== 'actual'
+                      ? 'border-cyan-600 bg-cyan-600 text-white shadow-sm shadow-cyan-500/30'
+                      : 'border-cyan-500 bg-transparent text-cyan-400'
+                  }`}
+                >
+                  <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleForecastSeries !== 'actual' ? 'bg-white' : 'bg-cyan-400'}`} />
+                  Predicted Sales
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={visibleForecastSeries === 'both'}
+                  onClick={() => setVisibleForecastSeries('both')}
+                  className={`series-toggle series-toggle-emerald rounded-lg border px-3 py-2 transition ${
+                    visibleForecastSeries === 'both'
+                      ? 'border-emerald-400 bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
+                      : 'border-emerald-500 bg-transparent text-emerald-400'
+                  }`}
+                >
+                  Both
+                </button>
               </div>
             </div>
 
@@ -585,52 +624,53 @@ export const ForecastingView: React.FC = () => {
                         </>
                       )}
 
-                      {/* Actual Sales Line (Orange) */}
-                      <polyline
-                        fill="none"
-                        stroke="#f97316"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={actualPointsString}
-                      />
+                      {visibleForecastSeries !== 'predicted' && (
+                        <polyline
+                          fill="none"
+                          stroke="#f97316"
+                          strokeWidth="3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={actualPointsString}
+                        />
+                      )}
 
-                      {/* Predicted Line (Cyan) */}
-                      <polyline
-                        fill="none"
-                        stroke="#06b6d4"
-                        strokeWidth="2.5"
-                        strokeDasharray="6 3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={predictedPointsString}
-                      />
+                      {visibleForecastSeries !== 'actual' && (
+                        <polyline
+                          fill="none"
+                          stroke="#06b6d4"
+                          strokeWidth="2.5"
+                          strokeDasharray="6 3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={predictedPointsString}
+                        />
+                      )}
 
                       {/* Points */}
                       {ewmaData.allPoints.map((pt, idx) => {
                         const x = getEwmaX(idx);
                         const yActual = getEwmaY(pt.actual);
                         const yPred = getEwmaY(pt.predicted);
-                        const isHovered = hoveredPoint?.idx === idx;
+                        const isHoveredPoint = hoveredPoint?.idx === idx;
+                        const isActualHovered = isHoveredPoint && hoveredPoint?.series === 'actual';
+                        const isPredictedHovered = isHoveredPoint && hoveredPoint?.series === 'predicted';
+                        const tooltipWidth = 156;
+                        const tooltipX = Math.max(
+                          tooltipWidth / 2 + 4,
+                          Math.min(totalChartW - tooltipWidth / 2 - 4, x),
+                        );
+                        const tooltipY = Math.max(
+                          4,
+                          (isActualHovered ? yActual : yPred) - 48,
+                        );
 
                         return (
                           <g
                             key={idx}
-                            onMouseEnter={() => setHoveredPoint({ ...pt, idx })}
-                            onMouseLeave={() => setHoveredPoint(null)}
-                            className="cursor-pointer"
                           >
-                            <rect
-                              x={x - pointGap / 2}
-                              y={pad.top}
-                              width={pointGap}
-                              height={gH}
-                              fill="transparent"
-                              pointerEvents="all"
-                            />
-
                             {/* Hover Guide Line */}
-                            {isHovered && (
+                            {isHoveredPoint && (
                               <line
                                 x1={x}
                                 y1={pad.top}
@@ -642,28 +682,72 @@ export const ForecastingView: React.FC = () => {
                             )}
 
                             {/* Actual dot (history only) */}
-                            {!pt.isForecast && (
+                            {visibleForecastSeries !== 'predicted' && !pt.isForecast && (
                               <circle
                                 cx={x}
                                 cy={yActual}
-                                r={isHovered ? '6' : '4.5'}
+                                r={isActualHovered ? '6' : '4.5'}
                                 fill="#f97316"
                                 stroke="#431407"
                                 strokeWidth="2"
                                 className="transition-all"
+                                onMouseEnter={() => setHoveredPoint({ ...pt, idx, series: 'actual' })}
+                                onMouseLeave={() => setHoveredPoint(null)}
                               />
                             )}
 
                             {/* Predicted dot */}
-                            <circle
-                              cx={x}
-                              cy={yPred}
-                              r={pt.isForecast ? (isHovered ? '7' : '5.5') : isHovered ? '5' : '3.5'}
-                              fill={pt.isForecast ? '#22d3ee' : '#06b6d4'}
-                              stroke="#083344"
-                              strokeWidth="2"
-                              className="transition-all"
-                            />
+                            {visibleForecastSeries !== 'actual' && (
+                              <circle
+                                cx={x}
+                                cy={yPred}
+                                r={pt.isForecast
+                                  ? (isPredictedHovered ? '7' : '5.5')
+                                  : isPredictedHovered ? '5' : '3.5'}
+                                fill={pt.isForecast ? '#22d3ee' : '#06b6d4'}
+                                stroke="#083344"
+                                strokeWidth="2"
+                                className="cursor-pointer transition-all"
+                                onMouseEnter={() => setHoveredPoint({ ...pt, idx, series: 'predicted' })}
+                                onMouseLeave={() => setHoveredPoint(null)}
+                              />
+                            )}
+
+                            {(isActualHovered || isPredictedHovered) && hoveredPoint && (
+                              <g pointerEvents="none">
+                                <rect
+                                  x={tooltipX - tooltipWidth / 2}
+                                  y={tooltipY}
+                                  width={tooltipWidth}
+                                  height="40"
+                                  rx="8"
+                                  fill="#ffffff"
+                                  stroke={isActualHovered ? '#f97316' : '#22d3ee'}
+                                />
+                                <text
+                                  x={tooltipX}
+                                  y={tooltipY + 15}
+                                  textAnchor="middle"
+                                  className={`text-[10px] font-semibold ${
+                                    isActualHovered ? 'fill-orange-700' : 'fill-cyan-700'
+                                  }`}
+                                >
+                                  {isActualHovered
+                                    ? 'Actual Sales'
+                                    : pt.isForecast ? 'Projected Sales' : 'EWMA Smoothed'}
+                                </text>
+                                <text
+                                  x={tooltipX}
+                                  y={tooltipY + 31}
+                                  textAnchor="middle"
+                                  className={`text-[11px] font-mono font-bold ${
+                                    isActualHovered ? 'fill-orange-700' : 'fill-cyan-700'
+                                  }`}
+                                >
+                                  ₱{(isActualHovered ? hoveredPoint.actual : hoveredPoint.predicted).toLocaleString()}
+                                </text>
+                              </g>
+                            )}
 
                             {/* X-axis date label */}
                             <text
@@ -694,54 +778,6 @@ export const ForecastingView: React.FC = () => {
                 </div>
               </div>
             </div>
-
-            {/* Hover Tooltip Details Banner */}
-            {hoveredPoint && (
-              <div className="p-3 rounded-2xl bg-stone-900 border border-orange-500/30 flex flex-wrap items-center justify-between gap-3 text-xs animate-fade-in shadow-lg">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full ${
-                      hoveredPoint.isForecast ? 'bg-cyan-400 animate-pulse' : 'bg-orange-500'
-                    }`}
-                  />
-                  <div>
-                    <span className="font-bold text-white text-sm">
-                      {hoveredPoint.label} ({hoveredPoint.dayOfWeek})
-                    </span>
-                    <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-bold bg-stone-950 text-stone-300 border border-stone-800">
-                      {hoveredPoint.isForecast
-                        ? `Forecast ${periodTitle} +${hoveredPoint.forecastPeriodNumber}`
-                        : `Historical ${forecastPeriod === 'daily' ? 'Actual' : 'Total'}`}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 font-mono">
-                  {!hoveredPoint.isForecast ? (
-                    <div>
-                      <span className="text-stone-400 text-[11px] block">Actual Sales:</span>
-                      <span className="font-black text-white text-sm">
-                        ₱{hoveredPoint.actual.toLocaleString()}
-                      </span>
-                    </div>
-                  ) : (
-                    <div>
-                      <span className="text-cyan-400 text-[11px] block">Projected Sales:</span>
-                      <span className="font-black text-cyan-300 text-sm">
-                        ₱{hoveredPoint.predicted.toLocaleString()}
-                      </span>
-                    </div>
-                  )}
-
-                  <div>
-                    <span className="text-stone-400 text-[11px] block">EWMA Smoothed:</span>
-                    <span className="font-bold text-stone-200 text-sm">
-                      ₱{hoveredPoint.predicted.toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
 
             <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-3 text-left">
               <div className="flex items-start gap-2">
