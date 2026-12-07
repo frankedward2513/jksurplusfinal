@@ -920,7 +920,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-orange-400" />
-              <span>Sales and Expense Inflow/Outflow Comparison</span>
+              <span>Sales & Expense Comparison</span>
             </h2>
           </div>
 
