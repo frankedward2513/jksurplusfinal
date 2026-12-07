@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import {
-  Calendar,
   Filter,
   Lightbulb,
   Loader2,
@@ -101,7 +100,6 @@ export const ForecastingView: React.FC = () => {
   const [chartDateFilter, setChartDateFilter] = useState<DateFilterPreset>('all');
   const [chartStartDate, setChartStartDate] = useState('');
   const [chartEndDate, setChartEndDate] = useState('');
-  const [showChartDateFilters, setShowChartDateFilters] = useState(false);
   const [aiForecastInsight, setAiForecastInsight] = useState<string | null>(null);
   const [aiForecastRecommendation, setAiForecastRecommendation] = useState<string | null>(null);
   const [isAiInsightFallback, setIsAiInsightFallback] = useState(false);
@@ -595,151 +593,109 @@ export const ForecastingView: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-semibold">
-                <div className="relative">
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-950/70 border border-orange-500/20 text-xs overflow-x-auto max-w-full">
+                  <Filter className="w-3.5 h-3.5 text-orange-400 ml-1.5 shrink-0" />
                   <button
                     type="button"
-                    aria-label="Toggle forecast graph date range"
-                    aria-controls="forecast-chart-date-filters"
-                    aria-expanded={showChartDateFilters}
-                    onClick={() => setShowChartDateFilters((isOpen) => !isOpen)}
-                    className={`rounded-lg border p-2 transition ${
-                      showChartDateFilters || chartStartDate || chartEndDate
-                        ? 'border-orange-500/50 bg-orange-500/10 text-orange-300'
-                        : 'border-stone-700 text-stone-400 hover:border-orange-500/40 hover:text-orange-300'
+                    onClick={() => setChartDatePreset('all')}
+                    className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                      chartDateFilter === 'all' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
                     }`}
-                    title="Select forecast graph date range"
                   >
-                    <Calendar className="h-4 w-4" />
+                    All time
                   </button>
-                  {showChartDateFilters && (
-                    <div
-                      id="forecast-chart-date-filters"
-                      className="dashboard-chart-date-popover absolute right-full top-0 z-30 mr-0 w-40 max-w-[calc(100vw-2rem)] rounded-xl border border-orange-500/20 bg-stone-950 p-3 shadow-xl sm:mr-2 sm:w-[27rem]"
-                    >
-                      <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-950/70 border border-orange-500/20 text-xs overflow-x-auto max-w-full">
-                        <Filter className="w-3.5 h-3.5 text-orange-400 ml-1.5 shrink-0" />
-                        <button
-                          type="button"
-                          onClick={() => setChartDatePreset('all')}
-                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                            chartDateFilter === 'all' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                          }`}
-                        >
-                          All time
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setChartDatePreset('today')}
-                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                            chartDateFilter === 'today' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                          }`}
-                        >
-                          Today
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setChartDatePreset('last7')}
-                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                            chartDateFilter === 'last7' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                          }`}
-                        >
-                          Last 7d
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setChartDatePreset('this_month')}
-                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                            chartDateFilter === 'this_month' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                          }`}
-                        >
-                          This month
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setChartDatePreset('custom')}
-                          className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                            chartDateFilter === 'custom' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                          }`}
-                        >
-                          Custom
-                        </button>
-                      </div>
-
-                      {chartDateFilter === 'custom' && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
-                          <input
-                            id="forecast-chart-start-date"
-                            type="date"
-                            aria-label="Forecast graph start date"
-                            value={chartStartDate}
-                            onChange={(event) => setChartStartDate(event.target.value)}
-                            className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
-                          />
-                          <span className="shrink-0 text-stone-500">to</span>
-                          <input
-                            id="forecast-chart-end-date"
-                            type="date"
-                            aria-label="Forecast graph end date"
-                            value={chartEndDate}
-                            onChange={(event) => setChartEndDate(event.target.value)}
-                            className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setChartDatePreset('all')}
-                            disabled={!chartStartDate && !chartEndDate}
-                            className="dashboard-chart-date-clear shrink-0 rounded-lg border border-orange-500/30 px-2 py-1 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/10 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      )}
-                      {chartDateFilter === 'custom' && hasInvalidChartDateRange && (
-                        <p className="mt-2 text-xs text-rose-400" role="alert">
-                          Start date must be on or before end date.
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setChartDatePreset('today')}
+                    className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                      chartDateFilter === 'today' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartDatePreset('last7')}
+                    className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                      chartDateFilter === 'last7' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    Last 7d
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartDatePreset('this_month')}
+                    className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                      chartDateFilter === 'this_month' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    This month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChartDatePreset('custom')}
+                    className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                      chartDateFilter === 'custom' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    Custom
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  aria-pressed={visibleForecastSeries !== 'predicted'}
-                  onClick={() => setVisibleForecastSeries('actual')}
-                  className={`series-toggle series-toggle-orange flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
-                    visibleForecastSeries !== 'predicted'
-                      ? 'border-orange-600 bg-orange-600 text-white shadow-sm shadow-orange-500/30'
-                      : 'border-orange-500 bg-transparent text-orange-400'
-                  }`}
+                {chartDateFilter === 'custom' && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
+                      <input
+                        id="forecast-chart-start-date"
+                        type="date"
+                        aria-label="Forecast graph start date"
+                        value={chartStartDate}
+                        onChange={(event) => setChartStartDate(event.target.value)}
+                        className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                      />
+                      <span className="shrink-0 text-stone-500">to</span>
+                      <input
+                        id="forecast-chart-end-date"
+                        type="date"
+                        aria-label="Forecast graph end date"
+                        value={chartEndDate}
+                        onChange={(event) => setChartEndDate(event.target.value)}
+                        className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setChartDatePreset('all')}
+                        disabled={!chartStartDate && !chartEndDate}
+                        className="dashboard-chart-date-clear shrink-0 rounded-lg border border-orange-500/30 px-2 py-1 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                    {hasInvalidChartDateRange && (
+                      <p className="text-xs text-rose-400" role="alert">
+                        Start date must be on or before end date.
+                      </p>
+                    )}
+                  </>
+                )}
+                <label htmlFor="forecast-chart-series" className="sr-only">
+                  Forecast graph series
+                </label>
+                <select
+                  id="forecast-chart-series"
+                  aria-label="Forecast graph series"
+                  value={visibleForecastSeries}
+                  onChange={(event) => {
+                    const series = event.target.value;
+                    if (series === 'both' || series === 'actual' || series === 'predicted') {
+                      setVisibleForecastSeries(series);
+                    }
+                  }}
+                  className="glass-input rounded-lg px-3 py-2 text-xs font-semibold"
                 >
-                  <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleForecastSeries !== 'predicted' ? 'bg-white' : 'bg-orange-500'}`} />
-                  Actual Historical Sales
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={visibleForecastSeries !== 'actual'}
-                  onClick={() => setVisibleForecastSeries('predicted')}
-                  className={`series-toggle series-toggle-cyan flex items-center gap-2 rounded-lg border px-3 py-2 transition ${
-                    visibleForecastSeries !== 'actual'
-                      ? 'border-cyan-600 bg-cyan-600 text-white shadow-sm shadow-cyan-500/30'
-                      : 'border-cyan-500 bg-transparent text-cyan-400'
-                  }`}
-                >
-                  <span className={`series-toggle-dot w-2.5 h-2.5 rounded-full ${visibleForecastSeries !== 'actual' ? 'bg-white' : 'bg-cyan-400'}`} />
-                  Predicted Sales
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={visibleForecastSeries === 'both'}
-                  onClick={() => setVisibleForecastSeries('both')}
-                  className={`series-toggle series-toggle-emerald rounded-lg border px-3 py-2 transition ${
-                    visibleForecastSeries === 'both'
-                      ? 'border-emerald-400 bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
-                      : 'border-emerald-500 bg-transparent text-emerald-400'
-                  }`}
-                >
-                  Both
-                </button>
+                  <option value="both">Both</option>
+                  <option value="actual">Actual Historical Sales</option>
+                  <option value="predicted">Predicted Sales</option>
+                </select>
               </div>
             </div>
 

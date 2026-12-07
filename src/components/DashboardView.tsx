@@ -100,7 +100,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const [chartStartDate, setChartStartDate] = useState('');
   const [chartEndDate, setChartEndDate] = useState('');
   const [chartDateFilter, setChartDateFilter] = useState<DateFilterPreset>('all');
-  const [showGraphDateFilters, setShowGraphDateFilters] = useState(false);
   const [visibleFinancialSeries, setVisibleFinancialSeries] = useState<'both' | 'inflow' | 'outflow'>('both');
   const [hoveredChartPoint, setHoveredChartPoint] = useState<{
     dateStr: string;
@@ -926,113 +925,90 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-semibold">
-            <div className="relative">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-950/70 border border-orange-500/20 text-xs overflow-x-auto max-w-full">
+              <Filter className="w-3.5 h-3.5 text-orange-400 ml-1.5 shrink-0" />
               <button
                 type="button"
-                aria-label="Toggle custom graph date range"
-                aria-controls="dashboard-chart-date-filters"
-                aria-expanded={showGraphDateFilters}
-                onClick={() => setShowGraphDateFilters((isOpen) => !isOpen)}
-                className={`rounded-lg border p-2 transition ${
-                  showGraphDateFilters || chartStartDate || chartEndDate
-                    ? 'border-orange-500/50 bg-orange-500/10 text-orange-300'
-                    : 'border-stone-700 text-stone-400 hover:border-orange-500/40 hover:text-orange-300'
+                onClick={() => setChartDatePreset('all')}
+                className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                  chartDateFilter === 'all' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
                 }`}
-                title="Select graph date range"
               >
-                <Calendar className="h-4 w-4" />
+                All time
               </button>
-              {showGraphDateFilters && (
-                <div
-                  id="dashboard-chart-date-filters"
-                  className="dashboard-chart-date-popover absolute right-full top-0 z-30 mr-0 w-40 max-w-[calc(100vw-2rem)] rounded-xl border border-orange-500/20 bg-stone-950 p-3 shadow-xl sm:mr-2 sm:w-[27rem]"
-                >
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-950/70 border border-orange-500/20 text-xs overflow-x-auto max-w-full">
-                    <Filter className="w-3.5 h-3.5 text-orange-400 ml-1.5 shrink-0" />
-                    <button
-                      type="button"
-                      onClick={() => setChartDatePreset('all')}
-                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                        chartDateFilter === 'all' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                      }`}
-                    >
-                      All time
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartDatePreset('today')}
-                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                        chartDateFilter === 'today' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                      }`}
-                    >
-                      Today
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartDatePreset('last7')}
-                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                        chartDateFilter === 'last7' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                      }`}
-                    >
-                      Last 7d
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartDatePreset('this_month')}
-                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                        chartDateFilter === 'this_month' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                      }`}
-                    >
-                      This month
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartDatePreset('custom')}
-                      className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
-                        chartDateFilter === 'custom' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
-                      }`}
-                    >
-                      Custom
-                    </button>
-                  </div>
-
-                  {chartDateFilter === 'custom' && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
-                      <input
-                        id="dashboard-chart-start-date"
-                        type="date"
-                        aria-label="Graph start date"
-                        value={chartStartDate}
-                        onChange={(event) => setChartStartDate(event.target.value)}
-                        className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
-                      />
-                      <span className="shrink-0 text-stone-500">to</span>
-                      <input
-                        id="dashboard-chart-end-date"
-                        type="date"
-                        aria-label="Graph end date"
-                        value={chartEndDate}
-                        onChange={(event) => setChartEndDate(event.target.value)}
-                        className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setChartDatePreset('all')}
-                        disabled={!chartStartDate && !chartEndDate}
-                        className="dashboard-chart-date-clear shrink-0 rounded-lg border border-orange-500/30 px-2 py-1 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/10 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Clear
-                      </button>
-                    </div>
-                  )}
-                  {chartDateFilter === 'custom' && hasInvalidChartDateRange && (
-                    <p className="mt-2 text-xs text-rose-400" role="alert">
-                      Enter valid dates as YYYY-MM-DD and keep the start date on or before the end date.
-                    </p>
-                  )}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => setChartDatePreset('today')}
+                className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                  chartDateFilter === 'today' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartDatePreset('last7')}
+                className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                  chartDateFilter === 'last7' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                Last 7d
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartDatePreset('this_month')}
+                className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                  chartDateFilter === 'this_month' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                This month
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartDatePreset('custom')}
+                className={`px-2 py-1 rounded-lg transition font-medium cursor-pointer shrink-0 ${
+                  chartDateFilter === 'custom' ? 'bg-orange-600 text-white shadow-sm' : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                Custom
+              </button>
             </div>
+            {chartDateFilter === 'custom' && (
+              <>
+                <div className="flex flex-wrap items-center gap-2 text-xs bg-stone-950/80 p-1.5 rounded-xl border border-orange-500/30">
+                  <input
+                    id="dashboard-chart-start-date"
+                    type="date"
+                    aria-label="Graph start date"
+                    value={chartStartDate}
+                    onChange={(event) => setChartStartDate(event.target.value)}
+                    className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                  />
+                  <span className="shrink-0 text-stone-500">to</span>
+                  <input
+                    id="dashboard-chart-end-date"
+                    type="date"
+                    aria-label="Graph end date"
+                    value={chartEndDate}
+                    onChange={(event) => setChartEndDate(event.target.value)}
+                    className="dashboard-custom-date dashboard-chart-date-input bg-transparent text-stone-200 text-xs focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setChartDatePreset('all')}
+                    disabled={!chartStartDate && !chartEndDate}
+                    className="dashboard-chart-date-clear shrink-0 rounded-lg border border-orange-500/30 px-2 py-1 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Clear
+                  </button>
+                </div>
+                {hasInvalidChartDateRange && (
+                  <p className="text-xs text-rose-400" role="alert">
+                    Start date must be on or before end date.
+                  </p>
+                )}
+              </>
+            )}
             <label htmlFor="dashboard-chart-series" className="sr-only">
               Graph series
             </label>
